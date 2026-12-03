@@ -188,7 +188,10 @@ class TestFallbackSkillV2(TestCase):
                 return True
 
         from ovos_workshop.skills.fallback import LOG as fallback_log
-        with patch.object(fallback_log, "error") as mock_error:
+        # discovery returns a set; fix the order that would keep the wrong handler
+        with patch("ovos_workshop.skills.fallback.get_non_properties",
+                   return_value=["a_late", "b_early"]), \
+                patch.object(fallback_log, "error") as mock_error:
             skill = TwoHandlers(bus=FakeBus(), skill_id="two.handlers")
         try:
             self.assertEqual(skill._fallback_handler.__name__, "b_early")

@@ -102,8 +102,8 @@ class MyFallback(FallbackSkill):
         return True   # consumed
 ```
 
-A skill has one fallback handler. When a skill registers a second one, the skill logs an error that names
-both handlers, keeps the first and loads as usual.
+A skill has one fallback handler. When a skill registers a second one, the skill logs an error, keeps the
+first and loads as usual. With two `@fallback_handler` methods, the one with the lowest priority value stays.
 
 The skill answers each request with `ovos.skills.fallback.<skill_id>.response`. Its data holds `result` (the
 status that the handler returned) and `fallback_handler` (the handler's name). When the handler raised, the
