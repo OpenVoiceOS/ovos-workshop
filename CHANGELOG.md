@@ -1,5 +1,13 @@
 # Changelog
 
+## [9.10.2a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.10.2a1) (2026-12-03)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.10.1a2...9.10.2a1)
+
+**Merged pull requests:**
+
+- fix: report a raised fallback handler in the response error field [\#750](https://github.com/OpenVoiceOS/ovos-workshop/pull/750) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [9.10.1a2](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.10.1a2) (2026-12-03)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.10.1a1...9.10.1a2)
@@ -356,15 +364,15 @@
 
 ## [9.8.0a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.8.0a1) (2026-09-09)
 
-[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.7.3a1...9.8.0a1)
-
-## [9.7.3a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.7.3a1) (2026-09-08)
-
-[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.7.4a1...9.7.3a1)
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.7.4a1...9.8.0a1)
 
 ## [9.7.4a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.7.4a1) (2026-09-08)
 
-[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.7.2a1...9.7.4a1)
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.7.3a1...9.7.4a1)
+
+## [9.7.3a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.7.3a1) (2026-09-08)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.7.2a1...9.7.3a1)
 
 ## [9.7.2a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.7.2a1) (2026-09-08)
 
