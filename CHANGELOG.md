@@ -1,5 +1,14 @@
 # Changelog
 
+## [9.10.3a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.10.3a1) (2026-12-03)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.10.2a1...9.10.3a1)
+
+**Merged pull requests:**
+
+- fix: ask\_yesno looks up ovos-yes-no-plugin by its real name [\#743](https://github.com/OpenVoiceOS/ovos-workshop/pull/743) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+- refactor: simplify decorator lookups and settings watch in OVOSSkill [\#742](https://github.com/OpenVoiceOS/ovos-workshop/pull/742) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [9.10.2a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.10.2a1) (2026-12-03)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.10.1a2...9.10.2a1)
