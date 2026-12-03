@@ -102,6 +102,11 @@ class MyFallback(FallbackSkill):
         return True   # consumed
 ```
 
+The skill answers each request with `ovos.skills.fallback.<skill_id>.response`. Its data holds `result` (the
+status of the last handler run) and `fallback_handler` (that handler's name). When a handler raised and no
+handler succeeded, the data also holds `error`, the `repr` of the last exception. A handler that returns
+`False` or `None` without raising adds no `error` key.
+
 Priority determines stage:
 
 | Range | Stage |

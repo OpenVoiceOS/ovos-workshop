@@ -135,6 +135,7 @@ class FallbackSkill(OVOSSkill, metaclass=abc.ABCMeta):
             f"ovos.skills.fallback.{self.skill_id}.start"))
 
         handler_name = None
+        error = None
 
         # each skill can register multiple handlers with different priorities
         sorted_handlers = sorted(self._fallback_handlers,
@@ -149,14 +150,17 @@ class FallbackSkill(OVOSSkill, metaclass=abc.ABCMeta):
                     break
             except AbortEvent:
                 LOG.debug(f"fallback handler '{handler_name}' killed because it timed out!")
-            except Exception:
+            except Exception as exc:
                 LOG.exception('Exception in fallback.')
+                error = repr(exc)
         else:
             status = False
 
+        data = {"result": status, "fallback_handler": handler_name}
+        if error and not status:
+            data["error"] = error
         self.bus.emit(message.forward(
-            f"ovos.skills.fallback.{self.skill_id}.response",
-            data={"result": status, "fallback_handler": handler_name}))
+            f"ovos.skills.fallback.{self.skill_id}.response", data=data))
         # PIPELINE-1 §9.5: the core emits `ovos.utterance.handled` for a
         # fallback match itself; the skill must not also emit it.
 
