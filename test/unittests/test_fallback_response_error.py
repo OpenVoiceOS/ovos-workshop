@@ -1,5 +1,6 @@
 """The fallback `.response` message carries `error` only when a handler raised
 and no handler of the skill succeeded."""
+import threading
 import unittest
 
 from ovos_bus_client.message import Message
@@ -41,11 +42,19 @@ class TestFallbackResponseError(unittest.TestCase):
     def _response(self, *handlers):
         bus = FakeBus()
         responses = []
-        bus.on("ovos.skills.fallback.fb.test.response", responses.append)
+        answered = threading.Event()
+
+        def on_response(message):
+            responses.append(message)
+            answered.set()
+
+        bus.on("ovos.skills.fallback.fb.test.response", on_response)
         skill = HandlerSkill(list(handlers), skill_id="fb.test", bus=bus)
         try:
             bus.emit(Message("ovos.skills.fallback.fb.test.request",
                              {"utterances": ["hello"], "lang": "en-US"}))
+            # the request handler is a killable event: it runs in its own thread
+            self.assertTrue(answered.wait(10), "no fallback response")
         finally:
             skill.default_shutdown()
         self.assertEqual(len(responses), 1)
