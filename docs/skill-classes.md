@@ -86,7 +86,7 @@ class AlwaysListeningSkill(ActiveSkill):
 
 **Module:** `ovos_workshop.skills.fallback`
 
-Handles utterances that matched no intent. Must implement `can_answer()` and provide at least one `@fallback_handler`.
+Handles utterances that matched no intent. Must implement `can_answer()` and provide one `@fallback_handler`.
 
 ```python
 from ovos_workshop.skills.fallback import FallbackSkill
@@ -102,9 +102,12 @@ class MyFallback(FallbackSkill):
         return True   # consumed
 ```
 
+A skill has one fallback handler. When a skill registers a second one, the skill logs an error that names
+both handlers, keeps the first and loads as usual.
+
 The skill answers each request with `ovos.skills.fallback.<skill_id>.response`. Its data holds `result` (the
-status of the last handler run) and `fallback_handler` (that handler's name). When a handler raised and no
-handler succeeded, the data also holds `error`, the `repr` of the last exception. A handler that returns
+status that the handler returned) and `fallback_handler` (the handler's name). When the handler raised, the
+data also holds `error`, the `repr` of the exception. A handler that returns
 `False` or `None` without raising adds no `error` key.
 
 Priority determines stage:

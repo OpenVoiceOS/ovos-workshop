@@ -118,7 +118,7 @@ class TestFallbackSkillV2(TestCase):
             f"ovos.skills.fallback.{self.fallback_skill.skill_id}.response",
             mock_resonse
         )
-        self.fallback_skill._fallback_handlers = [(100, mock_handler)]
+        self.fallback_skill._fallback_handler = mock_handler
 
         self.fallback_skill._handle_fallback_request(Message("test"))
         time.sleep(0.2)  # above runs in a killable thread
@@ -126,7 +126,7 @@ class TestFallbackSkillV2(TestCase):
         self.assertTrue(start_event.is_set())
         self.assertTrue(handler_event.is_set())
 
-        self.fallback_skill._fallback_handlers = []
+        self.fallback_skill._fallback_handler = None
 
     def test_register_fallback(self):
         priority = 75
@@ -144,14 +144,63 @@ class TestFallbackSkillV2(TestCase):
             f"ovos.skills.fallback.register", fallback_service_register
         )
         self.fallback_skill.register_fallback(mock_handler, priority)
-        self.assertEqual(len(self.fallback_skill._fallback_handlers), 1)
-        self.assertEqual(self.fallback_skill._fallback_handlers[0][0],
-                         priority)
-        self.assertEqual(self.fallback_skill._fallback_handlers[0][1],
-                         mock_handler)
-        
-        self.fallback_skill._fallback_handlers = []
+        self.assertIs(self.fallback_skill._fallback_handler, mock_handler)
+        self.assertEqual(self.fallback_skill.priority, priority)
+
+        self.fallback_skill.remove_fallback()
+
+    def test_second_fallback_handler_is_refused(self):
+        registrations = []
+        self.fallback_skill.bus.on("ovos.skills.fallback.register",
+                                   registrations.append)
+
+        def first(_: Message):
+            return True
+
+        def second(_: Message):
+            return True
+
+        from ovos_workshop.skills.fallback import LOG as fallback_log
+        try:
+            self.fallback_skill.register_fallback(first, 75)
+            with patch.object(fallback_log, "error") as mock_error:
+                self.fallback_skill.register_fallback(second, 10)
+            self.assertIs(self.fallback_skill._fallback_handler, first)
+            self.assertEqual(self.fallback_skill.priority, 75)
+            self.assertEqual(len(registrations), 1)
+            logged = mock_error.call_args[0][0]
+            self.assertIn("'first'", logged)
+            self.assertIn("'second'", logged)
+            self.assertIn(self.fallback_skill.skill_id, logged)
+        finally:
+            self.fallback_skill.bus.remove("ovos.skills.fallback.register",
+                                           registrations.append)
+            self.fallback_skill.remove_fallback()
     
+    def test_two_decorated_handlers_register_the_lowest_priority(self):
+        class TwoHandlers(_ConcreteFallback):
+            @fallback_handler(priority=80)
+            def a_late(self, message):
+                return True
+
+            @fallback_handler(priority=20)
+            def b_early(self, message):
+                return True
+
+        from ovos_workshop.skills.fallback import LOG as fallback_log
+        with patch.object(fallback_log, "error") as mock_error:
+            skill = TwoHandlers(bus=FakeBus(), skill_id="two.handlers")
+        try:
+            self.assertEqual(skill._fallback_handler.__name__, "b_early")
+            self.assertEqual(skill.priority, 20)
+            logged = [c[0][0] for c in mock_error.call_args_list
+                      if "one fallback handler" in c[0][0]]
+            self.assertEqual(len(logged), 1)
+            self.assertIn("ignoring 'TwoHandlers.a_late'", logged[0])
+            self.assertIn("handler 'TwoHandlers.b_early'", logged[0])
+        finally:
+            skill.default_shutdown()
+
     def test_remove_fallback(self):
 
         def mock_handler(_: Message):
@@ -166,10 +215,11 @@ class TestFallbackSkillV2(TestCase):
         self.fallback_skill.bus.once(
             f"ovos.skills.fallback.deregister", fallback_service_deregister
         )
-        self.fallback_skill._fallback_handlers = [(50, mock_handler)]
-        self.assertEqual(len(self.fallback_skill._fallback_handlers), 1)
-        self.fallback_skill.remove_fallback(mock_handler)
-        self.assertEqual(len(self.fallback_skill._fallback_handlers), 0)
+        self.fallback_skill._fallback_handler = mock_handler
+        self.assertFalse(self.fallback_skill.remove_fallback(print))
+        self.assertIs(self.fallback_skill._fallback_handler, mock_handler)
+        self.assertTrue(self.fallback_skill.remove_fallback(mock_handler))
+        self.assertIsNone(self.fallback_skill._fallback_handler)
         self.assertTrue(deregister_event.is_set())
         deregister_event.clear()
         self.assertFalse(deregister_event.is_set())
@@ -177,12 +227,10 @@ class TestFallbackSkillV2(TestCase):
         self.fallback_skill.bus.once(
             f"ovos.skills.fallback.deregister", fallback_service_deregister
         )
-        self.fallback_skill._fallback_handlers = [(100, mock_handler), (50, mock_handler)]
-        self.fallback_skill.remove_fallback()
-        self.assertEqual(len(self.fallback_skill._fallback_handlers), 0)
+        self.fallback_skill._fallback_handler = mock_handler
+        self.assertTrue(self.fallback_skill.remove_fallback())
+        self.assertIsNone(self.fallback_skill._fallback_handler)
         self.assertTrue(deregister_event.is_set())
-
-        self.fallback_skill._fallback_handlers = []
 
     def test_default_shutdown(self):
         # TODO
@@ -217,13 +265,12 @@ class TestFallbackSkillV2(TestCase):
         captured = []
         self.fallback_skill.bus.on(SpecMessage.UTTERANCE_HANDLED.value,
                                    lambda m: captured.append(m))
-        self.fallback_skill._fallback_handlers = [
-            (100, lambda message: True)]
+        self.fallback_skill._fallback_handler = lambda message: True
         self.fallback_skill._handle_fallback_request(msg)
         time.sleep(0.2)  # runs in a killable thread
 
         self.assertEqual(captured, [])
-        self.fallback_skill._fallback_handlers = []
+        self.fallback_skill._fallback_handler = None
 
 
 class TestFallbackIsAbstract(TestCase):
