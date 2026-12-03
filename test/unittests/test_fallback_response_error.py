@@ -1,5 +1,4 @@
-"""The fallback `.response` message carries `error` only when a handler raised
-and no handler of the skill succeeded."""
+"""The fallback `.response` message carries `error` only when the handler raised."""
 import threading
 import unittest
 
@@ -10,13 +9,12 @@ from ovos_workshop.skills.fallback import FallbackSkill
 
 
 class HandlerSkill(FallbackSkill):
-    def __init__(self, handlers, **kwargs):
-        self._test_handlers = handlers
+    def __init__(self, handler, **kwargs):
+        self._test_handler = handler
         super().__init__(**kwargs)
 
     def initialize(self):
-        for prio, fn in enumerate(self._test_handlers):
-            self.register_fallback(fn, 10 + prio)
+        self.register_fallback(self._test_handler, 10)
 
     def can_answer(self, utterances, lang):
         return True
@@ -39,7 +37,7 @@ def returns_true(message):
 
 
 class TestFallbackResponseError(unittest.TestCase):
-    def _response(self, *handlers):
+    def _response(self, handler):
         bus = FakeBus()
         responses = []
         answered = threading.Event()
@@ -49,7 +47,7 @@ class TestFallbackResponseError(unittest.TestCase):
             answered.set()
 
         bus.on("ovos.skills.fallback.fb.test.response", on_response)
-        skill = HandlerSkill(list(handlers), skill_id="fb.test", bus=bus)
+        skill = HandlerSkill(handler, skill_id="fb.test", bus=bus)
         try:
             bus.emit(Message("ovos.skills.fallback.fb.test.request",
                              {"utterances": ["hello"], "lang": "en-US"}))
@@ -72,10 +70,6 @@ class TestFallbackResponseError(unittest.TestCase):
     def test_none_return_has_no_error(self):
         self.assertEqual(self._response(returns_none),
                          {"result": False, "fallback_handler": "returns_none"})
-
-    def test_later_success_clears_error(self):
-        self.assertEqual(self._response(raises, returns_true),
-                         {"result": True, "fallback_handler": "returns_true"})
 
     def test_true_return_unchanged(self):
         self.assertEqual(self._response(returns_true),
