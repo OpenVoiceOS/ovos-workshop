@@ -1,8 +1,8 @@
 # Changelog
 
-## [9.10.3a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.10.3a1) (2026-12-03)
+## [9.10.3a2](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.10.3a2) (2026-12-03)
 
-[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.10.2a1...9.10.3a1)
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.10.2a1...9.10.3a2)
 
 **Merged pull requests:**
 
