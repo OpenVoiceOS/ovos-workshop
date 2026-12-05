@@ -124,6 +124,8 @@ class OVOSCommonPlaybackSkill(OVOSSkill):
 
         self.ocp_matchers: Dict[str, AhocorasickNER] = {}
         self._ocp_ents: Dict[str, List[str]] = {}
+        # lang -> label -> samples, to rebuild one language's matcher
+        self._ocp_lang_ents: Dict[str, Dict[str, List[str]]] = {}
         super().__init__(*args, **kwargs)
 
     def _read_skill_name_voc(self):
@@ -255,6 +257,8 @@ class OVOSCommonPlaybackSkill(OVOSSkill):
         if label not in self._ocp_ents:
             self._ocp_ents[label] = []
         self._ocp_ents[label] += samples
+        for l in ([lang] if lang else self.native_langs):
+            self._ocp_lang_ents.setdefault(l, {}).setdefault(label, []).extend(samples)
 
         global _ner_missing_warned
         if AhocorasickNER is None:
@@ -374,11 +378,28 @@ class OVOSCommonPlaybackSkill(OVOSSkill):
             label (str): The label of the keyword to deregister.
             langs (List[str], optional): Languages to deregister the keyword for. Defaults to the skill's native languages.
         """
-        langs = langs or self.native_langs
-        for l in langs:
+        for l in langs or self.native_langs:
+            lang_ents = self._ocp_lang_ents.get(l, {})
+            if label not in lang_ents:
+                continue
+            del lang_ents[label]
             if l in self.ocp_matchers:
-                pass # TODO not yet supported upstream
-                # self.ocp_matchers[l].deregister_entity(label)
+                # AhocorasickNER cannot remove a word, so rebuild the matcher
+                if lang_ents:
+                    self.ocp_matchers[l] = AhocorasickNER()
+                    for ent, samples in lang_ents.items():
+                        for value in samples:
+                            self.ocp_matchers[l].add_word(ent, value)
+                else:
+                    del self.ocp_matchers[l]
+
+        remaining = list(dict.fromkeys(
+            s for lang_ents in self._ocp_lang_ents.values()
+            for s in lang_ents.get(label, [])))
+        if remaining:
+            self._ocp_ents[label] = remaining
+        else:
+            self._ocp_ents.pop(label, None)
 
         self.bus.emit(
             Message('ovos.common_play.deregister_keyword',
