@@ -2,7 +2,7 @@
 
 All skill base classes are available from their individual modules. The table below shows the full class hierarchy.
 
-See the manual's [Skill Classes](https://tigregotico.github.io/ovos-technical-manual/skill-classes/) page for a
+See the manual's [Skill Classes](https://openvoiceos.github.io/beta-technical-manual/skill-classes/) page for a
 higher-level tour with maturity badges and deprecation notes. This page adds source-line citations for each class.
 
 ```
@@ -15,8 +15,7 @@ OVOSSkill                             ovos_workshop/skills/ovos.py
 │   └── OVOSGameSkill                 ovos_workshop/skills/game_skill.py
 │       └── ConversationalGameSkill   ovos_workshop/skills/game_skill.py
 ├── UniversalSkill                    ovos_workshop/skills/auto_translatable.py
-│   ├── UniversalFallback             ovos_workshop/skills/auto_translatable.py
-│   └── UniversalCommonQuerySkill     ovos_workshop/skills/auto_translatable.py (deprecated)
+│   └── UniversalFallback             ovos_workshop/skills/auto_translatable.py
 └── OVOSAbstractApplication           ovos_workshop/app.py
 ```
 
@@ -87,7 +86,7 @@ class AlwaysListeningSkill(ActiveSkill):
 
 **Module:** `ovos_workshop.skills.fallback`
 
-Handles utterances that matched no intent. Must implement `can_answer()` and provide at least one `@fallback_handler`.
+Handles utterances that matched no intent. Must implement `can_answer()` and provide one `@fallback_handler`.
 
 ```python
 from ovos_workshop.skills.fallback import FallbackSkill
@@ -102,6 +101,14 @@ class MyFallback(FallbackSkill):
         self.speak("I don't know, but I tried.")
         return True   # consumed
 ```
+
+A skill has one fallback handler. When a skill registers a second one, the skill logs an error, keeps the
+first and loads as usual. With two `@fallback_handler` methods, the one with the lowest priority value stays.
+
+The skill answers each request with `ovos.skills.fallback.<skill_id>.response`. Its data holds `result` (the
+status that the handler returned) and `fallback_handler` (the handler's name). When the handler raised, the
+data also holds `error`, the `repr` of the exception. A handler that returns
+`False` or `None` without raising adds no `error` key.
 
 Priority determines stage:
 

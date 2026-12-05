@@ -79,14 +79,20 @@ from ovos_utils.skills import get_non_properties
 from ovos_utils.text_utils import remove_accents_and_punct
 from ovos_yes_no import HeuristicYesNoEngine
 
-from ovos_workshop.decorators import ContextGate
+from ovos_workshop.decorators import ContextGate, check_required_slots
 from ovos_workshop.decorators.killable import AbortEvent, killable_event, AbortQuestion
 from ovos_workshop.decorators.layers import IntentLayers
 from ovos_workshop.filesystem import FileSystemAccess
 from ovos_workshop.intents import IntentBuilder, Intent, IntentServiceInterface
 from ovos_workshop.resource_files import ResourceFile, find_resource, SkillResources
 from ovos_workshop.settings import PrivateSettings
+from ovos_workshop.skills.capabilities import get_skill_capabilities
 from ovos_workshop.skills.util import join_word_list, simple_trace
+from ovos_workshop.version import VERSION_MAJOR
+
+# mycroft.skill.set_cross_context/remove_cross_context are pre-OVOS-CONTEXT-1
+# compat broadcasts; deprecated shims are removed in the next MAJOR release.
+_CROSS_CONTEXT_REMOVAL_VERSION = f"{VERSION_MAJOR + 1}.0.0"
 
 
 def _typed_slots_map(message: Message) -> Dict[str, Any]:
@@ -102,6 +108,10 @@ def _is_typed_entry(entry: Any) -> bool:
             and isinstance(entry.get("surface"), str)
             and isinstance(span, (list, tuple)) and len(span) == 2
             and all(isinstance(edge, int) for edge in span))
+
+
+#: Set after the first naive scheduling datetime logs its warning (one per process).
+_NAIVE_WHEN_WARNED = False
 
 
 class OVOSSkill:
@@ -745,6 +755,14 @@ class OVOSSkill:
 
     def on_ready_status(self) -> None:
         LOG.info(f'{self.skill_id} is ready.')
+        # OVOS-INTENT-4 SS8.6/SS10: re-announce alongside the readiness
+        # registrations, so a manifest rebuilt after a core restart
+        # (the skill process survives it) recovers this skill's
+        # capabilities without a full reload.
+        self.bus.emit(Message('ovos.skill.loaded',
+                              {"skill_id": self.skill_id,
+                               "capabilities": get_skill_capabilities(self)},
+                              {"skill_id": self.skill_id}))
 
     def on_error_status(self, e: str = 'Unknown') -> None:
         LOG.exception(f'{self.skill_id} initialization failed: {e}')
@@ -880,13 +898,9 @@ class OVOSSkill:
         # all settings.json files are monitored for changes in ovos-core
         self.add_event("ovos.skills.settings_changed", self._handle_settings_changed, speak_errors=False)
 
-        if self._monitor_own_settings:
+        # isolated setups where the skill does not share a filesystem with core
+        if self.settings.get("monitor_own_settings", False):
             self._start_filewatcher()
-
-    @property
-    def _monitor_own_settings(self):
-        # account for isolated setups where skills might not share a filesystem with core
-        return self.settings.get("monitor_own_settings", False)
 
     def _handle_settings_changed(self, message: Message) -> None:
         """external signal to reload skill settings"""
@@ -982,26 +996,26 @@ class OVOSSkill:
         """
         for attr_name in get_non_properties(self):
             method = getattr(self, attr_name)
+            requires_context = getattr(method, 'requires_context', [])
+            excludes_context = getattr(method, 'excludes_context', [])
             if hasattr(method, 'intents'):
-                for intent in getattr(method, 'intents'):
-                    voc_blacklist = method.voc_blacklist if hasattr(method, 'voc_blacklist') else []
-                    requires_context = method.requires_context if hasattr(method, 'requires_context') else []
-                    excludes_context = method.excludes_context if hasattr(method, 'excludes_context') else []
+                voc_blacklist = getattr(method, 'voc_blacklist', [])
+                for intent in method.intents:
+                    required_slots = method.required_slots.get(intent) \
+                        if hasattr(method, 'required_slots') and isinstance(intent, str) else None
                     self.register_intent(intent, method, voc_blacklist=voc_blacklist,
                                          requires_context=requires_context,
-                                         excludes_context=excludes_context)
+                                         excludes_context=excludes_context,
+                                         required_slots=required_slots)
 
             if hasattr(method, 'intent_files'):
-                requires_context = method.requires_context if hasattr(method, 'requires_context') else []
-                excludes_context = method.excludes_context if hasattr(method, 'excludes_context') else []
-                for intent_file in getattr(method, 'intent_files'):
+                for intent_file in method.intent_files:
                     self.register_intent_file(intent_file, method,
                                               requires_context=requires_context,
                                               excludes_context=excludes_context)
 
             if hasattr(method, 'intent_layers'):
-                for layer_name, intent_files in \
-                        getattr(method, 'intent_layers').items():
+                for layer_name, intent_files in method.intent_layers.items():
                     self.register_intent_layer(layer_name, intent_files)
 
             # TODO support for multiple common query handlers (?)
@@ -1078,6 +1092,16 @@ class OVOSSkill:
             # Static method or function: don't pass 'self'
             self._cq_callback(message.data["phrase"], answer, lang)
 
+    def _emit_common_query_response(self, message: Message, data: dict):
+        """Emit a Common Query answer on `question:query.response`.
+
+        `question:query` contains a ':', so OVOS-MSG-1 `response()` is
+        undefined on it; ovos-common-query-pipeline-plugin listens on this
+        topic. The COMMON-QUERY-1 topic is not emitted: it uses an
+        `utterance` key, not `phrase`.
+        """
+        self.bus.emit(message.reply("question:query.response", data))
+
     def __handle_question_query(self, message: Message):
         """
         Handle an incoming question query.
@@ -1092,9 +1116,9 @@ class OVOSSkill:
         LOG.debug(f"Common QA: {self.skill_id}")
         # First, notify the requestor that we are attempting to handle
         # (this extends a timeout while this skill looks for a match)
-        self.bus.emit(message.response({"phrase": search_phrase,
-                                        "skill_id": self.skill_id,
-                                        "searching": True}))
+        self._emit_common_query_response(message, {"phrase": search_phrase,
+                                                     "skill_id": self.skill_id,
+                                                     "searching": True})
         answer = None
         confidence = 0
         try:
@@ -1104,16 +1128,16 @@ class OVOSSkill:
             LOG.exception(f"Failed to get answer from {self._cq_handler}")
 
         if answer and confidence >= 0.5:
-            self.bus.emit(message.response({"phrase": search_phrase,
-                                            "skill_id": self.skill_id,
-                                            "answer": answer,
-                                            "callback_data": {"answer": answer},  # so we get it in callback
-                                            "conf": confidence}))
+            self._emit_common_query_response(message, {"phrase": search_phrase,
+                                                         "skill_id": self.skill_id,
+                                                         "answer": answer,
+                                                         "callback_data": {"answer": answer},  # so we get it in callback
+                                                         "conf": confidence})
         else:
             # Signal we are done (can't handle it)
-            self.bus.emit(message.response({"phrase": search_phrase,
-                                            "skill_id": self.skill_id,
-                                            "searching": False}))
+            self._emit_common_query_response(message, {"phrase": search_phrase,
+                                                         "skill_id": self.skill_id,
+                                                         "searching": False})
 
     def _register_public_api(self):
         """
@@ -1161,6 +1185,20 @@ class OVOSSkill:
             self.add_event(f'{self.skill_id}.public_api',
                            self._send_public_api, speak_errors=False)
 
+    def _decline_converse(self, message: Message):
+        """Per-skill converse ping (pre-broadcast cores): a plain skill never converses."""
+        self.bus.emit(message.reply("skill.converse.pong",
+                                    data={"skill_id": self.skill_id, "can_handle": False},
+                                    context={"skill_id": self.skill_id}))
+
+    def _decline_converse_broadcast(self, message: Message):
+        """OVOS-CONVERSE-1 §4.2 broadcast ping: answer "no" when this skill is a candidate this round (§9.3)."""
+        session = SessionManager.get(message)
+        if any(h.get("skill_id") == self.skill_id for h in session.converse_handlers):
+            self.bus.emit(message.reply("ovos.converse.pong",
+                                        data={"skill_id": self.skill_id, "result": False},
+                                        context={"skill_id": self.skill_id}))
+
     def _register_system_event_handlers(self):
         """
         Register default messagebus event handlers
@@ -1184,6 +1222,12 @@ class OVOSSkill:
         # Pre-spec cores emit only the per-skill twin; they get the same answer.
         self.add_event(f"{self.skill_id}.stop.ping", self._handle_stop_ack, speak_errors=False)
         self.add_event(f"{self.skill_id}.converse.get_response", self.__handle_get_response, speak_errors=False)
+        # A plain skill cannot converse, but ovos-core polls every dispatched skill and waits for ALL of them (up
+        # to 0.5 s per utterance). Until ovos-workshop #339 every skill answered "no"; restore that so the round
+        # closes at once. ConversationalSkill binds these topics with real answers, so bind only without it.
+        if not callable(getattr(self, "can_converse", None)):
+            self.add_event("ovos.converse.ping", self._decline_converse_broadcast, speak_errors=False)
+            self.add_event(f"{self.skill_id}.converse.ping", self._decline_converse, speak_errors=False)
 
         self.add_event('mycroft.skill.enable_intent', self.handle_enable_intent, speak_errors=False)
         self.add_event('mycroft.skill.disable_intent', self.handle_disable_intent, speak_errors=False)
@@ -1338,8 +1382,12 @@ class OVOSSkill:
         try:
             self.settings_change_callback = None
 
-            # Store settings
-            if self.settings != self._initial_settings:
+            # Store settings. A skill that never finished init (no `bus`/
+            # `skill_id` kwargs, so `_startup` never ran) never got a
+            # `_settings` object either; the `settings` property would log
+            # a full stack trace for that expected case, so check the
+            # private attribute instead of going through the property.
+            if self._settings is not None and self.settings != self._initial_settings:
                 self.settings.store()
             if self._settings_watchdog:
                 self._settings_watchdog.shutdown()
@@ -1364,9 +1412,14 @@ class OVOSSkill:
         except Exception as e:
             self.log.error(f"Failed to remove events for {self.skill_id}: {e}")
 
-        self.bus.emit(
-            Message('detach_skill', {'skill_id': self.skill_id},
-                    {'skill_id': self.skill_id}))
+        # Same as settings above: a skill that never finished init has no
+        # bound bus, and the `bus` property raises for that expected case
+        # after logging a full stack trace. Nothing attached to a bus, so
+        # there is nothing to tell `detach_skill`.
+        if self._bus:
+            self.bus.emit(
+                Message('detach_skill', {'skill_id': self.skill_id},
+                        {'skill_id': self.skill_id}))
 
     def __del__(self):
         # GC can drop the last reference after an explicit unload already
@@ -1376,14 +1429,15 @@ class OVOSSkill:
             with self._shutdown_lock:
                 if self._shutdown_done:
                     return
+        skill_id = getattr(self, 'skill_id', self.__class__.__name__)
         try:
             self.shutdown()
         except Exception as e:
-            LOG.error(f"Skill specific shutdown for '{self.skill_id}' encountered an error: {e}")
+            LOG.error(f"Skill specific shutdown for '{skill_id}' encountered an error: {e}")
         try:
             self.default_shutdown()
         except Exception as e:
-            LOG.error(f"Default shutdown for skill '{self.skill_id}' encountered an error: {e}")
+            LOG.error(f"Default shutdown for skill '{skill_id}' encountered an error: {e}")
 
     def detach(self):
         """
@@ -1420,7 +1474,8 @@ class OVOSSkill:
     def register_intent(self, intent_parser: Union[IntentBuilder, Intent, str],
                         handler: callable, voc_blacklist: Optional[List[str]] = None,
                         requires_context: Optional[List[ContextGate]] = None,
-                        excludes_context: Optional[List[ContextGate]] = None):
+                        excludes_context: Optional[List[ContextGate]] = None,
+                        required_slots: Optional[List[str]] = None):
         """
         Register an Intent with the intent service.
 
@@ -1440,13 +1495,19 @@ class OVOSSkill:
             excludes_context: OVOS-CONTEXT-1 §6.1 gating declaration, same
                               entry shape and carry-through as
                               requires_context
+            required_slots: OVOS-INTENT-3 §5.3 required slot names, for a
+                            padatious intent file only
         """
         if isinstance(intent_parser, str):
             if not intent_parser.endswith('.intent'):
                 raise ValueError
             return self.register_intent_file(intent_parser, handler, voc_blacklist,
                                              requires_context=requires_context,
-                                             excludes_context=excludes_context)
+                                             excludes_context=excludes_context,
+                                             required_slots=required_slots)
+        if required_slots:
+            raise ValueError("required_slots applies to a template (.intent) "
+                             f"intent, not to {intent_parser!r}")
         return self._register_adapt_intent(intent_parser, handler,
                                            requires_context=requires_context,
                                            excludes_context=excludes_context)
@@ -1454,7 +1515,8 @@ class OVOSSkill:
     def register_intent_file(self, intent_file: str, handler: callable,
                              voc_blacklist: Optional[List[str]] = None,
                              requires_context: Optional[List[ContextGate]] = None,
-                             excludes_context: Optional[List[ContextGate]] = None):
+                             excludes_context: Optional[List[ContextGate]] = None,
+                             required_slots: Optional[List[str]] = None):
         """Register an Intent file with the intent service.
 
         For example:
@@ -1483,7 +1545,12 @@ class OVOSSkill:
                               {"key":..., "scope":...} mapping
             excludes_context: OVOS-CONTEXT-1 §6.1 gating declaration, same
                               entry shape as requires_context
+            required_slots: OVOS-INTENT-3 §5.3 bare slot names the engine
+                            MUST extract for a match. A locale whose
+                            templates do not declare each of them is not
+                            registered.
         """
+        required_slots = check_required_slots(required_slots)
         # OVOS-MSG-1 §2.1.1: the dispatch topic is `<skill_id>:<intent_name>`.
         # The intent NAME is the author's label for the intent, not the name of
         # the file the samples came from, so the `.intent` authoring extension
@@ -1509,6 +1576,10 @@ class OVOSSkill:
             blacklist_name = intent_file.rsplit(".", 1)[0]
             disallowed_strings += resources.load_blacklist_file(blacklist_name)
 
+            # OVOS-INTENT-2 §4.5: a sibling "<intent>.required" locale file
+            # lists keywords of which one must occur for this intent to match
+            required_keywords = resources.load_required_file(blacklist_name)
+
             # OVOS-INTENT-2 §4.3: for each "{slot}" the template declares, a
             # sibling "<slot>.blacklist" locale file lists slot-value
             # exclusions — values that MUST NOT bind to that slot (the
@@ -1529,9 +1600,11 @@ class OVOSSkill:
                 name, samples, lang,
                 blacklisted_words=disallowed_strings,
                 slot_blacklist=slot_blacklist,
+                required_keywords=required_keywords,
                 vocabs=resources.vocabularies(),
                 requires_context=requires_context,
-                excludes_context=excludes_context)
+                excludes_context=excludes_context,
+                required_slots=required_slots)
         if handler:
             # keyed canonically (bare, no "<skill_id>:" prefix, no ".intent"
             # suffix) so enable_intent()/disable_intent() can look the
@@ -1787,21 +1860,51 @@ class OVOSSkill:
     def handle_set_cross_context(self, message: Message):
         """
         Add global context to the intent service.
+
+        CONTEXT-1 §5.0: "There is no context-mutation topic: no participant
+        emits a Message whose purpose is to announce a context change to the
+        orchestrator or to another component." So this listener MUST NOT
+        write `session.intent_context`: the shared entry is already on the
+        session that `set_cross_skill_context` wrote, and a second write per
+        receiving skill would make one logical mutation into N+1 session
+        pushes that race each other at handler completion (SESSION-2 §2.6).
+
+        It therefore reaches the `original_key is None` path, which touches
+        only the pre-CONTEXT-1 adapt `session.context` field through the
+        legacy `add_context` topic, and never `Session.set_intent_context`.
+        A skill's own `set_context` call keeps its private session write;
+        only this broadcast-driven path gives it up.
+
         @param message: `mycroft.skill.set_cross_context` Message
         """
         context = message.data.get('context')
         word = message.data.get('word')
         origin = message.data.get('origin')
 
-        self.set_context(context, word, origin)
+        if not isinstance(context, str):
+            raise ValueError('Context should be a string')
+        if not isinstance(word, str):
+            raise ValueError('Word should be a string')
+        # munged exactly as `set_context` munges it, so the adapt-engine key
+        # is unchanged; `original_key` is left unset, which is what keeps
+        # this off the session.
+        self.intent_service._set_context(
+            self.alphanumeric_skill_id + context, word, origin)
 
     def handle_remove_cross_context(self, message: Message):
         """
         Remove global context from the intent service.
+
+        The mirror of :meth:`handle_set_cross_context`: adapt
+        `session.context` only, never `session.intent_context`.
+
         @param message: `mycroft.skill.remove_cross_context` Message
         """
         context = message.data.get('context')
-        self.remove_context(context)
+        if not isinstance(context, str):
+            raise ValueError('context should be a string')
+        self.intent_service._remove_context(
+            self.alphanumeric_skill_id + context)
 
     def _on_event_start(self, message: Message, handler_info: str,
                         skill_data: dict, activation: Optional[bool] = None):
@@ -1866,8 +1969,8 @@ class OVOSSkill:
         # Convert "MyFancySkill" to "My Fancy Skill" for speaking
         handler_name = camel_case_split(self.name)
         msg_data = {'skill': handler_name}
-        lines = self.resources.load_dialog_file('skill.error', data=msg_data)
-        speech = lines[0] if lines else 'skill.error'
+        lines = self.resources.load_dialog_file('skill_error', data=msg_data)
+        speech = lines[0] if lines else 'skill_error'
         if speak_errors:
             self.speak(speech)
         self.log.exception(error)
@@ -2377,7 +2480,7 @@ class OVOSSkill:
         """
         plugin_name = (self.settings.get("ask_yesno_plugin") or
                        self.config_core.get("skills", {}).get("ask_yesno_plugin") or
-                       "ovos-solver-yes-no-plugin")
+                       "ovos-yes-no-plugin")
         cache_key = f"__yesno_engine_{plugin_name}"
         if not hasattr(self, cache_key):
             try:
@@ -2562,7 +2665,7 @@ class OVOSSkill:
         cache_key = (self.res_dir, lang, voc_filename)
 
         if cache_key not in self._voc_cache:
-            vocab = self.resources.load_vocabulary_file(voc_filename)
+            vocab = self.load_lang(lang=lang).load_vocabulary_file(voc_filename)
             if vocab:
                 self._voc_cache[cache_key] = list(chain(*vocab))
 
@@ -2945,8 +3048,22 @@ class OVOSSkill:
         """
         A scheduling time as a point on the time line. A naive datetime is
         read in the configured timezone, never the platform's.
+
+        The first naive datetime in a process logs one warning that names
+        this contract, because ``datetime.now()`` is platform time and lands
+        off by the zone difference where the two zones differ.
         """
         if when.tzinfo is None:
+            global _NAIVE_WHEN_WARNED
+            if not _NAIVE_WHEN_WARNED:
+                _NAIVE_WHEN_WARNED = True
+                LOG.warning(
+                    f"{self.skill_id} scheduled a naive datetime ({when}). A "
+                    f"naive `when` is read in the configured timezone "
+                    f"({get_config_tz()}), not the system timezone. Pass an "
+                    f"aware datetime (ovos_utils.time.now_local()) or a "
+                    f"number of seconds. This warning is shown once per "
+                    f"process.")
             return when.replace(tzinfo=get_config_tz())
         return when
 
@@ -2958,6 +3075,11 @@ class OVOSSkill:
             if when < 0:
                 raise ValueError(f"Expected datetime or positive int/float. "
                                  f"got: {when}")
+            if when == 0:
+                # SCHEDULER-1 §3.4.3: in.seconds is a number > 0. "Now" is an
+                # `at` instant (§3.1), which the scheduler fires on time
+                # within grace_s (§4.3).
+                return {"at": now_local()}
             return {"in_seconds": when}
         if not isinstance(when, datetime.datetime):
             raise TypeError(f"Expected datetime, int, or float but got: {when}")
@@ -2985,9 +3107,12 @@ class OVOSSkill:
 
         Args:
             handler:               method to be called
-            when (datetime/int/float):   datetime (in system timezone) or
-                                   number of seconds in the future when the
-                                   handler should be called
+            when (datetime/int/float):   datetime or number of seconds in
+                                   the future when the handler should be
+                                   called. A naive datetime is read in the
+                                   configured timezone, not the system
+                                   timezone; pass an aware datetime
+                                   (ovos_utils.time.now_local()) or seconds.
             data (dict, optional): data to send when the handler is called
             name (str, optional):  reference name. Against a SCHEDULER-1
                                    scheduler the same name is one schedule
@@ -3025,10 +3150,11 @@ class OVOSSkill:
 
         Args:
             handler (callable):         method to be called
-            when (datetime, optional):  time (in system timezone) for first
-                                        calling the handler, or None to
-                                        initially trigger <frequency> seconds
-                                        from now
+            when (datetime, optional):  time for first calling the handler,
+                                        or None to initially trigger
+                                        <frequency> seconds from now. A naive
+                                        datetime is read in the configured
+                                        timezone, not the system timezone.
             frequency (float/int):      time in seconds between calls
             data (dict, optional):      data to send when the handler is called
             name (str, optional):       reference name. Scheduling a name
@@ -3205,7 +3331,10 @@ class OVOSSkill:
             # spelling -- a caller may legitimately ask for the canonical
             # name of a padatious (".intent"-authored) intent.
             if isinstance(intent, dict):
-                self.register_intent_file(f'{canonical}.intent', handler)
+                # OVOS-INTENT-3 §5.3: the declaration travels on every
+                # registration of the intent
+                self.register_intent_file(f'{canonical}.intent', handler,
+                                          required_slots=intent.get('required_slots'))
             else:
                 intent.name = intent_name
                 self.register_intent(intent, handler)
@@ -3254,7 +3383,9 @@ class OVOSSkill:
             return False
         return intent.get("skill_id") == self.skill_id
 
-    def set_context(self, context: str, word: str = '', origin: str = ''):
+    def set_context(self, context: str, word: str = '', origin: str = '',
+                     turns_remaining: Optional[int] = None,
+                     expires_at: Optional[float] = None):
         """
         Add context to intent service.
 
@@ -3262,14 +3393,29 @@ class OVOSSkill:
         current dispatch message (`Session.intent_context`, private scope
         owned by this skill) via `IntentServiceInterface`/`_AdaptIntentApi`,
         so the mutation rides forward on whatever Message this handler
-        emits next (§5.3). The legacy `add_context` bus message - a
-        different mechanism, the adapt-engine `session.context` field - is
-        also emitted, for pre-spec orchestrators only.
+        emits next (§5.3). The legacy `add_context` bus message is also
+        emitted, for pre-spec orchestrators only: it carries the write to
+        the adapt-engine `session.context` field. A core that predates
+        §5.0 reads it there; a modern core folds the same key back into
+        `session.intent_context`, so the topic is a write-through of the
+        session write above and not an independent mutation.
+
+        `turns_remaining`/`expires_at` are the CONTEXT-1 §2 decay fields.
+        Passing `turns_remaining=1` is the one-turn confirmation-branch
+        gate; the literal `{"value": ..., "turns_remaining": 1}` is §3.2's
+        flag-context worked example, and §1.2 describes the same branch in
+        prose. Left unset, decay stays time-based only, as before this
+        parameter existed.
 
         Args:
             context:    Keyword
             word:       word connected to keyword
             origin:     origin of context
+            turns_remaining: number of intent matches this entry survives,
+                              per CONTEXT-1 §2/§4. `None` (default) means no
+                              turn-based decay.
+            expires_at: absolute unix timestamp this entry decays at. `None`
+                        (default) falls back to `context.timeout` config.
         """
         if not isinstance(context, str):
             raise ValueError('Context should be a string')
@@ -3279,7 +3425,9 @@ class OVOSSkill:
         original_context = context
         context = self.alphanumeric_skill_id + context
         self.intent_service._set_context(context, word, origin,
-                                          original_key=original_context)
+                                          original_key=original_context,
+                                          turns_remaining=turns_remaining,
+                                          expires_at=expires_at)
 
     def remove_context(self, context: str):
         """
@@ -3295,30 +3443,92 @@ class OVOSSkill:
         self.intent_service._remove_context(context,
                                              original_key=original_context)
 
-    def set_cross_skill_context(self, context: str, word: str = ''):
+    def set_cross_skill_context(self, context: str, word: str = '',
+                                 turns_remaining: Optional[int] = None,
+                                 expires_at: Optional[float] = None):
         """
-        Tell all skills to add a context to the intent service
+        Add a context entry visible to every skill's intents.
+
+        CONTEXT-1 §3/§5.0: a shared entry is a bare (owner-less) key in
+        `session.intent_context`, so writing it directly into the session
+        bound to the current dispatch message (§5.3) already makes it
+        visible to every other skill's intents reading that same session -
+        no bus round trip is needed for the mutation itself. The session
+        write above is the only `session.intent_context` mutation this call
+        causes, and it is the authoritative one.
+
+        The legacy `mycroft.skill.set_cross_context` broadcast below is kept
+        for orchestrators that still consume it. Its listener in every
+        receiving skill (`handle_set_cross_context`) writes only that
+        skill's adapt `session.context` field and never
+        `session.intent_context`, so the broadcast adds no second writer of
+        the shared entry — §5.0 removes the class of context-mutation topic
+        rather than replacing it, and this emit is a compat surface with a
+        removal version, not a mechanism.
 
         Args:
-            context:    Keyword
-            word:       word connected to keyword
+            context: Keyword
+            word: word connected to keyword
+            turns_remaining: number of intent matches this entry survives,
+                              per CONTEXT-1 §2/§4. `None` (default) means no
+                              turn-based decay.
+            expires_at: absolute unix timestamp this entry decays at. `None`
+                        (default) falls back to the `context.timeout`
+                        configuration **of the process making this call**,
+                        which on a satellite is not the orchestrator's
+                        configuration. §5.3 gives a deployer-configurable
+                        default decay to the orchestrator, for entries
+                        written without an explicit `turns_remaining` or
+                        `expires_at`; because this path always stamps one,
+                        that orchestrator-side default never reaches a
+                        shared entry. Pass `expires_at` explicitly when the
+                        window matters.
         """
+        if not isinstance(context, str):
+            raise ValueError('Context should be a string')
+        if not isinstance(word, str):
+            raise ValueError('Word should be a string')
         msg = dig_for_message() or Message("")
         if "skill_id" not in msg.context:
             msg.context["skill_id"] = self.skill_id
+        session = SessionManager.get(msg)
+        if expires_at is None:
+            # OVOS-CONTEXT-1: same decay policy as the private set_context
+            # path (`context.timeout`, minutes, default 2).
+            context_cfg = Configuration().get('context', {})
+            timeout_s = context_cfg.get('timeout', 2) * 60
+            expires_at = time.time() + timeout_s if timeout_s > 0 else None
+        session.set_intent_context(context, word, scope="shared",
+                                    expires_at=expires_at,
+                                    turns_remaining=turns_remaining)
+        log_deprecation(
+            "mycroft.skill.set_cross_context is a pre-OVOS-CONTEXT-1 "
+            "compat broadcast kept for orchestrators that still consume "
+            "it; the shared session write above is now the authoritative "
+            "mutation", _CROSS_CONTEXT_REMOVAL_VERSION)
         self.bus.emit(msg.forward('mycroft.skill.set_cross_context',
                                   {'context': context, 'word': word,
                                    'origin': self.skill_id}))
 
     def remove_cross_skill_context(self, context: str):
         """
-        Tell all skills to remove a keyword from the context manager.
+        Remove a shared context entry from every skill's intents.
+
+        CONTEXT-1 §3/§5.0: same session-delegation + legacy compat emit
+        as `set_cross_skill_context` above.
         """
         if not isinstance(context, str):
             raise ValueError('context should be a string')
         msg = dig_for_message() or Message("")
         if "skill_id" not in msg.context:
             msg.context["skill_id"] = self.skill_id
+        session = SessionManager.get(msg)
+        session.remove_intent_context(context, scope="shared")
+        log_deprecation(
+            "mycroft.skill.remove_cross_context is a pre-OVOS-CONTEXT-1 "
+            "compat broadcast kept for orchestrators that still consume "
+            "it; the shared session removal above is now the authoritative "
+            "mutation", _CROSS_CONTEXT_REMOVAL_VERSION)
         self.bus.emit(msg.forward('mycroft.skill.remove_cross_context',
                                   {'context': context}))
 

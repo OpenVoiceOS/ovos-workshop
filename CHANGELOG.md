@@ -1,118 +1,439 @@
 # Changelog
 
-## [9.7.4a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.7.4a1) (2026-09-08)
+## [9.10.4a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.10.4a1) (2026-12-03)
 
-[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.7.2a1...9.7.4a1)
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.10.3a2...9.10.4a1)
 
 **Merged pull requests:**
 
-- fix: stamp the registering skill on every INTENT-4 registration [\#617](https://github.com/OpenVoiceOS/ovos-workshop/pull/617) ([JarbasAl](https://github.com/JarbasAl))
-- fix: answer the STOP-1 broadcast ovos.stop.ping [\#612](https://github.com/OpenVoiceOS/ovos-workshop/pull/612) ([JarbasAl](https://github.com/JarbasAl))
+- fix: a skill has one fallback handler [\#755](https://github.com/OpenVoiceOS/ovos-workshop/pull/755) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
+## [9.10.3a2](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.10.3a2) (2026-12-03)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.10.3a1...9.10.3a2)
+
+## [9.10.3a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.10.3a1) (2026-12-03)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.10.2a1...9.10.3a1)
+
+**Merged pull requests:**
+
+- fix: ask\_yesno looks up ovos-yes-no-plugin by its real name [\#743](https://github.com/OpenVoiceOS/ovos-workshop/pull/743) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+- refactor: simplify decorator lookups and settings watch in OVOSSkill [\#742](https://github.com/OpenVoiceOS/ovos-workshop/pull/742) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
+## [9.10.2a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.10.2a1) (2026-12-03)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.10.1a2...9.10.2a1)
+
+**Merged pull requests:**
+
+- fix: report a raised fallback handler in the response error field [\#750](https://github.com/OpenVoiceOS/ovos-workshop/pull/750) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
+## [9.10.1a2](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.10.1a2) (2026-12-03)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.10.1a1...9.10.1a2)
+
+**Merged pull requests:**
+
+- test: expect wuu not to match zh [\#744](https://github.com/OpenVoiceOS/ovos-workshop/pull/744) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
+## [9.10.1a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.10.1a1) (2026-10-29)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.10.0a1...9.10.1a1)
+
+**Merged pull requests:**
+
+- fix: ship the workshop dialogs in every locale under spec base names [\#737](https://github.com/OpenVoiceOS/ovos-workshop/pull/737) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
+## [9.10.0a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.10.0a1) (2026-10-29)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.9.0a1...9.10.0a1)
+
+**Merged pull requests:**
+
+- feat: send an intent's .required keywords on its registration [\#703](https://github.com/OpenVoiceOS/ovos-workshop/pull/703) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
+## [9.9.0a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.9.0a1) (2026-10-28)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.8.20a7...9.9.0a1)
+
+**Merged pull requests:**
+
+- feat: declare an intent's required slots with its handler [\#734](https://github.com/OpenVoiceOS/ovos-workshop/pull/734) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
+## [9.8.20a7](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.8.20a7) (2026-10-28)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.8.20a6...9.8.20a7)
+
+## [9.8.20a6](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.8.20a6) (2026-10-28)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.8.20a5...9.8.20a6)
+
+## [9.8.20a5](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.8.20a5) (2026-10-28)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.8.20a4...9.8.20a5)
+
+## [9.8.20a4](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.8.20a4) (2026-10-28)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.8.20a3...9.8.20a4)
+
+**Merged pull requests:**
+
+- translate\(gl-ES\): update cant\_load\_game.dialog [\#724](https://github.com/OpenVoiceOS/ovos-workshop/pull/724) ([ovos-localize[bot]](https://github.com/apps/ovos-localize))
+- translate\(gl-ES\): update skill.error.dialog [\#723](https://github.com/OpenVoiceOS/ovos-workshop/pull/723) ([ovos-localize[bot]](https://github.com/apps/ovos-localize))
+- translate\(gl-ES\): update cancel.voc [\#722](https://github.com/OpenVoiceOS/ovos-workshop/pull/722) ([ovos-localize[bot]](https://github.com/apps/ovos-localize))
+
+## [9.8.20a3](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.8.20a3) (2026-10-28)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.8.20a2...9.8.20a3)
+
+**Merged pull requests:**
+
+- translate\(gl-ES\): update cant\_save\_game.dialog [\#725](https://github.com/OpenVoiceOS/ovos-workshop/pull/725) ([ovos-localize[bot]](https://github.com/apps/ovos-localize))
+
+## [9.8.20a2](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.8.20a2) (2026-10-28)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.8.20a1...9.8.20a2)
+
+**Merged pull requests:**
+
+- translate\(gl-ES\): update game\_unpause.dialog [\#727](https://github.com/OpenVoiceOS/ovos-workshop/pull/727) ([ovos-localize[bot]](https://github.com/apps/ovos-localize))
+- translate\(gl-ES\): update game\_pause.dialog [\#726](https://github.com/OpenVoiceOS/ovos-workshop/pull/726) ([ovos-localize[bot]](https://github.com/apps/ovos-localize))
+
+## [9.8.20a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.8.20a1) (2026-10-20)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.8.19a1...9.8.20a1)
+
+**Merged pull requests:**
+
+- fix: allow ovos-plugin-manager 3 [\#718](https://github.com/OpenVoiceOS/ovos-workshop/pull/718) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
+## [9.8.19a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.8.19a1) (2026-10-20)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.8.18a1...9.8.19a1)
+
+**Merged pull requests:**
+
+- fix: create directories with exist\_ok [\#719](https://github.com/OpenVoiceOS/ovos-workshop/pull/719) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
+## [9.8.18a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.8.18a1) (2026-10-20)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.8.17a1...9.8.18a1)
+
+**Merged pull requests:**
+
+- fix: make pyproject.toml parse again [\#716](https://github.com/OpenVoiceOS/ovos-workshop/pull/716) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
+## [9.8.17a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.8.17a1) (2026-10-15)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.8.16a2...9.8.17a1)
+
+**Merged pull requests:**
+
+- fix: plain skills decline the converse poll again \(regression from \#339\) [\#714](https://github.com/OpenVoiceOS/ovos-workshop/pull/714) ([mikejgray](https://github.com/mikejgray))
+- fix: ship locale JSON resources in the built wheel [\#691](https://github.com/OpenVoiceOS/ovos-workshop/pull/691) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
+## [9.8.16a2](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.8.16a2) (2026-10-14)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.8.16a1...9.8.16a2)
+
+**Merged pull requests:**
+
+- perf: an exact language-directory match skips scoring every other name [\#711](https://github.com/OpenVoiceOS/ovos-workshop/pull/711) ([goldyfruit](https://github.com/goldyfruit))
+- perf: dedupe a vocabulary's keyword samples with a set [\#710](https://github.com/OpenVoiceOS/ovos-workshop/pull/710) ([goldyfruit](https://github.com/goldyfruit))
+- docs: a file deleted inside the revalidation window is still returned [\#709](https://github.com/OpenVoiceOS/ovos-workshop/pull/709) ([goldyfruit](https://github.com/goldyfruit))
+- refactor: initialise the vocabulary memo in \_\_init\_\_, no getattr [\#708](https://github.com/OpenVoiceOS/ovos-workshop/pull/708) ([goldyfruit](https://github.com/goldyfruit))
+- perf: send a vocabulary entry once when the keyword registration carries it [\#707](https://github.com/OpenVoiceOS/ovos-workshop/pull/707) ([goldyfruit](https://github.com/goldyfruit))
+- perf: re-check a cached resource tree at most every 2 seconds [\#706](https://github.com/OpenVoiceOS/ovos-workshop/pull/706) ([goldyfruit](https://github.com/goldyfruit))
+- perf: bulk-loaded vocabulary reaches adapt only for the intents that use it [\#705](https://github.com/OpenVoiceOS/ovos-workshop/pull/705) ([goldyfruit](https://github.com/goldyfruit))
+- perf: memoize locale directory listings, resource file lookups and vocabularies [\#704](https://github.com/OpenVoiceOS/ovos-workshop/pull/704) ([goldyfruit](https://github.com/goldyfruit))
+
+## [9.8.16a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.8.16a1) (2026-10-08)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.8.15a1...9.8.16a1)
+
+## [9.8.15a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.8.15a1) (2026-10-08)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.8.14a1...9.8.15a1)
+
+**Merged pull requests:**
+
+- fix: skip bus/settings access in teardown for a never-initialized skill [\#690](https://github.com/OpenVoiceOS/ovos-workshop/pull/690) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
+## [9.8.14a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.8.14a1) (2026-10-04)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.8.13a1...9.8.14a1)
+
+**Merged pull requests:**
+
+- fix: keep every converse intent of a language in one matcher [\#698](https://github.com/OpenVoiceOS/ovos-workshop/pull/698) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
+## [9.8.13a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.8.13a1) (2026-10-04)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.8.12a1...9.8.13a1)
+
+**Merged pull requests:**
+
+- fix: converse\_matchers init order and per-language intent matcher [\#696](https://github.com/OpenVoiceOS/ovos-workshop/pull/696) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
+## [9.8.12a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.8.12a1) (2026-10-04)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.8.11a1...9.8.12a1)
+
+**Merged pull requests:**
+
+- fix: raise padacioso floor to 2.4.2a1 [\#694](https://github.com/OpenVoiceOS/ovos-workshop/pull/694) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
+## [9.8.11a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.8.11a1) (2026-10-02)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.8.10a1...9.8.11a1)
+
+**Merged pull requests:**
+
+- fix: OVOSSkill.\_\_del\_\_ masks teardown errors on a half-built skill [\#689](https://github.com/OpenVoiceOS/ovos-workshop/pull/689) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
+## [9.8.10a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.8.10a1) (2026-10-02)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.8.9a2...9.8.10a1)
+
+**Merged pull requests:**
+
+- fix\(packaging\): ship the locale tree in the wheel [\#687](https://github.com/OpenVoiceOS/ovos-workshop/pull/687) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
+## [9.8.9a2](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.8.9a2) (2026-09-26)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.8.9a1...9.8.9a2)
+
+**Merged pull requests:**
+
+- docs: quirks entry for the CommonQuerySkill removal [\#682](https://github.com/OpenVoiceOS/ovos-workshop/pull/682) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
+## [9.8.9a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.8.9a1) (2026-09-26)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.8.8a2...9.8.9a1)
+
+**Merged pull requests:**
+
+- fix: resolve a nested resource inside the requested language [\#683](https://github.com/OpenVoiceOS/ovos-workshop/pull/683) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
+## [9.8.8a2](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.8.8a2) (2026-09-25)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.8.8a1...9.8.8a2)
+
+**Merged pull requests:**
+
+- docs: stop teaching the removed CommonQuerySkill classes [\#680](https://github.com/OpenVoiceOS/ovos-workshop/pull/680) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
+## [9.8.8a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.8.8a1) (2026-09-24)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.8.7a1...9.8.8a1)
+
+## [9.8.7a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.8.7a1) (2026-09-23)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.8.6a3...9.8.7a1)
+
+**Merged pull requests:**
+
+- fix\(kab\): native word connectors, d and naɣ, not akked and neɣ [\#677](https://github.com/OpenVoiceOS/ovos-workshop/pull/677) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
+## [9.8.6a3](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.8.6a3) (2026-09-23)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.8.6a2...9.8.6a3)
+
+## [9.8.6a2](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.8.6a2) (2026-09-23)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.8.6a1...9.8.6a2)
+
+**Merged pull requests:**
+
+- translate\(kab\): update skill.error.dialog [\#660](https://github.com/OpenVoiceOS/ovos-workshop/pull/660) ([ovos-localize[bot]](https://github.com/apps/ovos-localize))
+
+## [9.8.6a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.8.6a1) (2026-09-23)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.8.5a15...9.8.6a1)
+
+**Merged pull requests:**
+
+- fix\(kab\): the word\_connectors.json that dev is red without [\#673](https://github.com/OpenVoiceOS/ovos-workshop/pull/673) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
+## [9.8.5a15](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.8.5a15) (2026-09-22)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.8.5a14...9.8.5a15)
+
+**Merged pull requests:**
+
+- translate\(kab\): update cant\_load\_game.dialog [\#671](https://github.com/OpenVoiceOS/ovos-workshop/pull/671) ([ovos-localize[bot]](https://github.com/apps/ovos-localize))
+
+## [9.8.5a14](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.8.5a14) (2026-09-21)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.8.5a13...9.8.5a14)
+
+## [9.8.5a13](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.8.5a13) (2026-09-21)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.8.5a12...9.8.5a13)
+
+## [9.8.5a12](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.8.5a12) (2026-09-21)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.8.5a11...9.8.5a12)
+
+## [9.8.5a11](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.8.5a11) (2026-09-21)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.8.5a10...9.8.5a11)
+
+**Merged pull requests:**
+
+- translate\(kab\): update cancel.voc [\#665](https://github.com/OpenVoiceOS/ovos-workshop/pull/665) ([ovos-localize[bot]](https://github.com/apps/ovos-localize))
+- translate\(kab\): update cant\_load\_game.dialog [\#664](https://github.com/OpenVoiceOS/ovos-workshop/pull/664) ([ovos-localize[bot]](https://github.com/apps/ovos-localize))
+
+## [9.8.5a10](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.8.5a10) (2026-09-21)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.8.5a9...9.8.5a10)
+
+**Merged pull requests:**
+
+- translate\(kab\): update cant\_save\_game.dialog [\#663](https://github.com/OpenVoiceOS/ovos-workshop/pull/663) ([ovos-localize[bot]](https://github.com/apps/ovos-localize))
+- translate\(kab\): update game\_pause.dialog [\#662](https://github.com/OpenVoiceOS/ovos-workshop/pull/662) ([ovos-localize[bot]](https://github.com/apps/ovos-localize))
+- translate\(kab\): update game\_unpause.dialog [\#661](https://github.com/OpenVoiceOS/ovos-workshop/pull/661) ([ovos-localize[bot]](https://github.com/apps/ovos-localize))
+
+## [9.8.5a9](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.8.5a9) (2026-09-20)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.8.5a8...9.8.5a9)
+
+## [9.8.5a8](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.8.5a8) (2026-09-20)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.8.5a7...9.8.5a8)
+
+## [9.8.5a7](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.8.5a7) (2026-09-20)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.8.5a6...9.8.5a7)
+
+**Merged pull requests:**
+
+- translate\(nl-NL\): update skill.error.dialog [\#648](https://github.com/OpenVoiceOS/ovos-workshop/pull/648) ([ovos-localize[bot]](https://github.com/apps/ovos-localize))
+
+## [9.8.5a6](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.8.5a6) (2026-09-20)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.8.5a5...9.8.5a6)
+
+## [9.8.5a5](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.8.5a5) (2026-09-20)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.8.5a4...9.8.5a5)
+
+## [9.8.5a4](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.8.5a4) (2026-09-20)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.8.5a3...9.8.5a4)
+
+**Merged pull requests:**
+
+- translate\(nl-NL\): update game\_unpause.dialog [\#652](https://github.com/OpenVoiceOS/ovos-workshop/pull/652) ([ovos-localize[bot]](https://github.com/apps/ovos-localize))
+- translate\(nl-NL\): update game\_pause.dialog [\#651](https://github.com/OpenVoiceOS/ovos-workshop/pull/651) ([ovos-localize[bot]](https://github.com/apps/ovos-localize))
+- translate\(nl-NL\): update cant\_save\_game.dialog [\#650](https://github.com/OpenVoiceOS/ovos-workshop/pull/650) ([ovos-localize[bot]](https://github.com/apps/ovos-localize))
+- translate\(nl-NL\): update cant\_load\_game.dialog [\#649](https://github.com/OpenVoiceOS/ovos-workshop/pull/649) ([ovos-localize[bot]](https://github.com/apps/ovos-localize))
+- translate\(nl-NL\): update cancel.voc [\#647](https://github.com/OpenVoiceOS/ovos-workshop/pull/647) ([ovos-localize[bot]](https://github.com/apps/ovos-localize))
+
+## [9.8.5a3](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.8.5a3) (2026-09-19)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.8.5a2...9.8.5a3)
+
+## [9.8.5a2](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.8.5a2) (2026-09-19)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.8.5a1...9.8.5a2)
+
+## [9.8.5a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.8.5a1) (2026-09-18)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.8.4a2...9.8.5a1)
+
+## [9.8.4a2](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.8.4a2) (2026-09-18)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.8.4a1...9.8.4a2)
+
+## [9.8.4a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.8.4a1) (2026-09-16)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.8.3a1...9.8.4a1)
+
+## [9.8.3a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.8.3a1) (2026-09-16)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.8.2a2...9.8.3a1)
+
+## [9.8.2a2](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.8.2a2) (2026-09-16)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.8.2a1...9.8.2a2)
+
+## [9.8.2a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.8.2a1) (2026-09-16)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.8.1a2...9.8.2a1)
+
+## [9.8.1a2](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.8.1a2) (2026-09-16)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.8.1a1...9.8.1a2)
+
+## [9.8.1a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.8.1a1) (2026-09-10)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.8.0a1...9.8.1a1)
+
+## [9.8.0a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.8.0a1) (2026-09-09)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.7.3a1...9.8.0a1)
+
+## [9.7.3a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.7.3a1) (2026-09-08)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.7.4a1...9.7.3a1)
+
+## [9.7.4a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.7.4a1) (2026-09-08)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.7.2a1...9.7.4a1)
 
 ## [9.7.2a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.7.2a1) (2026-09-08)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.7.1a1...9.7.2a1)
 
-**Merged pull requests:**
-
-- fix: key resource caches by resource directory [\#613](https://github.com/OpenVoiceOS/ovos-workshop/pull/613) ([JarbasAl](https://github.com/JarbasAl))
-- fix: stamp the calling skill on ovos.intent.deregister context [\#609](https://github.com/OpenVoiceOS/ovos-workshop/pull/609) ([JarbasAl](https://github.com/JarbasAl))
-
 ## [9.7.1a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.7.1a1) (2026-09-08)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.7.0a2...9.7.1a1)
-
-**Merged pull requests:**
-
-- fix: assert the scheduler record's skill\_id, not the retired owner [\#614](https://github.com/OpenVoiceOS/ovos-workshop/pull/614) ([JarbasAl](https://github.com/JarbasAl))
 
 ## [9.7.0a2](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.7.0a2) (2026-09-06)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.7.0a1...9.7.0a2)
 
-**Merged pull requests:**
-
-- docs: typed slots carry only types with entries [\#601](https://github.com/OpenVoiceOS/ovos-workshop/pull/601) ([JarbasAl](https://github.com/JarbasAl))
-
 ## [9.7.0a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.7.0a1) (2026-09-06)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.6.9a1...9.7.0a1)
-
-**Merged pull requests:**
-
-- feat: typed slots — slot\_types on registration and a typed value helper \(INTENT-4 §6.1, INTENT-1 §5.6\) [\#599](https://github.com/OpenVoiceOS/ovos-workshop/pull/599) ([JarbasAl](https://github.com/JarbasAl))
 
 ## [9.6.9a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.6.9a1) (2026-09-05)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.6.8a1...9.6.9a1)
 
-**Merged pull requests:**
-
-- fix: converse candidacy per OVOS-CONVERSE-1 [\#590](https://github.com/OpenVoiceOS/ovos-workshop/pull/590) ([JarbasAl](https://github.com/JarbasAl))
-
 ## [9.6.8a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.6.8a1) (2026-09-05)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.6.7a3...9.6.8a1)
-
-**Merged pull requests:**
-
-- fix: complete the targeted stop dispatch's handler-lifecycle trio [\#594](https://github.com/OpenVoiceOS/ovos-workshop/pull/594) ([JarbasAl](https://github.com/JarbasAl))
 
 ## [9.6.7a3](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.6.7a3) (2026-09-05)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.6.7a2...9.6.7a3)
 
-**Merged pull requests:**
-
-- refactor: voc\_match\_span replaces voc\_match\_all; deprecate ocp\_voc\_match [\#593](https://github.com/OpenVoiceOS/ovos-workshop/pull/593) ([JarbasAl](https://github.com/JarbasAl))
-
 ## [9.6.7a2](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.6.7a2) (2026-09-05)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.6.7a1...9.6.7a2)
-
-**Merged pull requests:**
-
-- Add voc\_match\_all to recover matched vocab entries [\#591](https://github.com/OpenVoiceOS/ovos-workshop/pull/591) ([JarbasAl](https://github.com/JarbasAl))
 
 ## [9.6.7a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.6.7a1) (2026-09-04)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.6.6a1...9.6.7a1)
 
-**Merged pull requests:**
-
-- fix: SessionManager.default\_session attribute references [\#588](https://github.com/OpenVoiceOS/ovos-workshop/pull/588) ([JarbasAl](https://github.com/JarbasAl))
-
 ## [9.6.6a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.6.6a1) (2026-09-04)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.6.5a1...9.6.6a1)
-
-**Merged pull requests:**
-
-- fix: the orchestrator alone emits ovos.utterance.handled \(PIPELINE-1 §9.5\) [\#586](https://github.com/OpenVoiceOS/ovos-workshop/pull/586) ([JarbasAl](https://github.com/JarbasAl))
 
 ## [9.6.5a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.6.5a1) (2026-09-04)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.6.4a1...9.6.5a1)
 
-**Merged pull requests:**
-
-- fix: write intent context through the dispatch message's session \(OVOS-CONTEXT-1 §5.3\) [\#584](https://github.com/OpenVoiceOS/ovos-workshop/pull/584) ([JarbasAl](https://github.com/JarbasAl))
-
 ## [9.6.4a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.6.4a1) (2026-09-03)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.6.3a1...9.6.4a1)
 
-**Merged pull requests:**
-
-- fix: skill scheduling delegates to the SCHEDULER-1 client [\#574](https://github.com/OpenVoiceOS/ovos-workshop/pull/574) ([JarbasAl](https://github.com/JarbasAl))
-
 ## [9.6.3a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.6.3a1) (2026-09-02)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.6.2a3...9.6.3a1)
-
-**Merged pull requests:**
-
-- fix: intent\_files registrations forward context gates [\#580](https://github.com/OpenVoiceOS/ovos-workshop/pull/580) ([JarbasAl](https://github.com/JarbasAl))
 
 ## [9.6.2a3](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.6.2a3) (2026-09-02)
 
@@ -126,162 +447,77 @@
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.6.1a1...9.6.2a1)
 
-**Merged pull requests:**
-
-- fix: common-query pong carries the ratified fields [\#576](https://github.com/OpenVoiceOS/ovos-workshop/pull/576) ([JarbasAl](https://github.com/JarbasAl))
-
 ## [9.6.1a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.6.1a1) (2026-09-01)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.6.0a3...9.6.1a1)
-
-**Merged pull requests:**
-
-- fix: make default\_shutdown re-entrant [\#573](https://github.com/OpenVoiceOS/ovos-workshop/pull/573) ([JarbasAl](https://github.com/JarbasAl))
 
 ## [9.6.0a3](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.6.0a3) (2026-09-01)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.6.0a2...9.6.0a3)
 
-**Merged pull requests:**
-
-- docs: intent\_handler docstring — context gating reaches every registration payload [\#570](https://github.com/OpenVoiceOS/ovos-workshop/pull/570) ([JarbasAl](https://github.com/JarbasAl))
-
 ## [9.6.0a2](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.6.0a2) (2026-09-01)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.6.0a1...9.6.0a2)
-
-**Merged pull requests:**
-
-- docs: warn that bare requires\_context entries are private-scoped [\#568](https://github.com/OpenVoiceOS/ovos-workshop/pull/568) ([JarbasAl](https://github.com/JarbasAl))
 
 ## [9.6.0a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.6.0a1) (2026-09-01)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.5.6a1...9.6.0a1)
 
-**Merged pull requests:**
-
-- feat: requires\_context / excludes\_context on file-intent and adapt-intent registration [\#565](https://github.com/OpenVoiceOS/ovos-workshop/pull/565) ([JarbasAl](https://github.com/JarbasAl))
-
 ## [9.5.6a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.5.6a1) (2026-09-01)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.5.5a2...9.5.6a1)
-
-**Merged pull requests:**
-
-- fix: allow ovos-config 3.x [\#564](https://github.com/OpenVoiceOS/ovos-workshop/pull/564) ([JarbasAl](https://github.com/JarbasAl))
 
 ## [9.5.5a2](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.5.5a2) (2026-08-31)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.5.5a1...9.5.5a2)
 
-**Merged pull requests:**
-
-- docs: add AGENTS.md with the conventions for coding agents [\#562](https://github.com/OpenVoiceOS/ovos-workshop/pull/562) ([JarbasAl](https://github.com/JarbasAl))
-
 ## [9.5.5a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.5.5a1) (2026-08-31)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.5.4a1...9.5.5a1)
-
-**Merged pull requests:**
-
-- fix: connect SessionManager to the bus in standalone skill containers [\#526](https://github.com/OpenVoiceOS/ovos-workshop/pull/526) ([JarbasAl](https://github.com/JarbasAl))
 
 ## [9.5.4a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.5.4a1) (2026-08-31)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.5.3a1...9.5.4a1)
 
-**Closed issues:**
-
-- Adapt vocab from .voc files never matches .require\(\)'d intents due to inconsistent capitalization [\#559](https://github.com/OpenVoiceOS/ovos-workshop/issues/559)
-
-**Merged pull requests:**
-
-- fix: don't let a missing ahocorasick\_ner break OCP keyword registration [\#552](https://github.com/OpenVoiceOS/ovos-workshop/pull/552) ([JarbasAl](https://github.com/JarbasAl))
-
 ## [9.5.3a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.5.3a1) (2026-08-26)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.5.2a1...9.5.3a1)
-
-**Closed issues:**
-
-- speak\_dialog ignores user .dialog overrides: the dialog renderer never looks in user\_directory [\#556](https://github.com/OpenVoiceOS/ovos-workshop/issues/556)
-
-**Merged pull requests:**
-
-- fix: render a user's dialog override instead of the skill's own [\#557](https://github.com/OpenVoiceOS/ovos-workshop/pull/557) ([JarbasAl](https://github.com/JarbasAl))
 
 ## [9.5.2a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.5.2a1) (2026-08-15)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.5.1a1...9.5.2a1)
 
-**Merged pull requests:**
-
-- fix: carry slot\_blacklist on the spec template registration [\#550](https://github.com/OpenVoiceOS/ovos-workshop/pull/550) ([JarbasAl](https://github.com/JarbasAl))
-
 ## [9.5.1a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.5.1a1) (2026-08-15)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.5.0a2...9.5.1a1)
-
-**Merged pull requests:**
-
-- fix: expand bare alternation groups in blacklist files [\#548](https://github.com/OpenVoiceOS/ovos-workshop/pull/548) ([JarbasAl](https://github.com/JarbasAl))
 
 ## [9.5.0a2](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.5.0a2) (2026-08-14)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.5.0a1...9.5.0a2)
 
-**Merged pull requests:**
-
-- docs: prerelease-quirks changelog [\#546](https://github.com/OpenVoiceOS/ovos-workshop/pull/546) ([JarbasAl](https://github.com/JarbasAl))
-
 ## [9.5.0a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.5.0a1) (2026-08-14)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.4.0a1...9.5.0a1)
-
-**Merged pull requests:**
-
-- feat: auto-register every shipped .entity file for a skill's locale [\#541](https://github.com/OpenVoiceOS/ovos-workshop/pull/541) ([JarbasAl](https://github.com/JarbasAl))
 
 ## [9.4.0a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.4.0a1) (2026-08-14)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.3.14a1...9.4.0a1)
 
-**Merged pull requests:**
-
-- feat\(converse\): answer the OVOS-CONVERSE-1 broadcast poll [\#534](https://github.com/OpenVoiceOS/ovos-workshop/pull/534) ([JarbasAl](https://github.com/JarbasAl))
-
 ## [9.3.14a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.3.14a1) (2026-08-14)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.3.13a2...9.3.14a1)
-
-**Merged pull requests:**
-
-- fix: converse requests crashed on a half-swapped import [\#542](https://github.com/OpenVoiceOS/ovos-workshop/pull/542) ([JarbasAl](https://github.com/JarbasAl))
 
 ## [9.3.13a2](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.3.13a2) (2026-08-14)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.3.13a1...9.3.13a2)
 
-**Merged pull requests:**
-
-- chore: kill deprecation warnings from workshop warnings survey [\#538](https://github.com/OpenVoiceOS/ovos-workshop/pull/538) ([JarbasAl](https://github.com/JarbasAl))
-- chore: comments for humans in intents.py [\#537](https://github.com/OpenVoiceOS/ovos-workshop/pull/537) ([JarbasAl](https://github.com/JarbasAl))
-
 ## [9.3.13a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.3.13a1) (2026-08-13)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.3.12a1...9.3.13a1)
 
-**Merged pull requests:**
-
-- fix: delegate set\_context/remove\_context to the session API \(finding 29 + fold-hazard fix\) [\#535](https://github.com/OpenVoiceOS/ovos-workshop/pull/535) ([JarbasAl](https://github.com/JarbasAl))
-
 ## [9.3.12a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.3.12a1) (2026-08-13)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.3.11a2...9.3.12a1)
-
-**Merged pull requests:**
-
-- fix: emit the clean entity name from register\_entity\_file [\#528](https://github.com/OpenVoiceOS/ovos-workshop/pull/528) ([JarbasAl](https://github.com/JarbasAl))
 
 ## [9.3.11a2](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.3.11a2) (2026-08-13)
 
@@ -291,81 +527,41 @@
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.3.10a1...9.3.11a1)
 
-**Merged pull requests:**
-
-- fix: carry the original context key so CONTEXT-1 gating is reachable from set\_context [\#527](https://github.com/OpenVoiceOS/ovos-workshop/pull/527) ([JarbasAl](https://github.com/JarbasAl))
-
 ## [9.3.10a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.3.10a1) (2026-08-13)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.3.9a1...9.3.10a1)
-
-**Merged pull requests:**
-
-- fix: keep context-only requires out of INTENT-4 keyword emit [\#525](https://github.com/OpenVoiceOS/ovos-workshop/pull/525) ([JarbasAl](https://github.com/JarbasAl))
 
 ## [9.3.9a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.3.9a1) (2026-08-11)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.3.8a1...9.3.9a1)
 
-**Merged pull requests:**
-
-- fix: make FallbackSkill abstract so a skill without can\_answer cannot load [\#523](https://github.com/OpenVoiceOS/ovos-workshop/pull/523) ([JarbasAl](https://github.com/JarbasAl))
-
 ## [9.3.8a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.3.8a1) (2026-08-11)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.3.7a1...9.3.8a1)
-
-**Merged pull requests:**
-
-- fix: route language matching through ovos-spec-tools [\#512](https://github.com/OpenVoiceOS/ovos-workshop/pull/512) ([JarbasAl](https://github.com/JarbasAl))
 
 ## [9.3.7a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.3.7a1) (2026-08-11)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.3.6a1...9.3.7a1)
 
-**Merged pull requests:**
-
-- fix: enable\_intent rebinds the handler after disable\_intent [\#508](https://github.com/OpenVoiceOS/ovos-workshop/pull/508) ([JarbasAl](https://github.com/JarbasAl))
-
 ## [9.3.6a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.3.6a1) (2026-08-11)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.3.5a1...9.3.6a1)
-
-**Merged pull requests:**
-
-- fix: killable\_intent/killable\_event thread and bus-listener leak on natural completion [\#513](https://github.com/OpenVoiceOS/ovos-workshop/pull/513) ([JarbasAl](https://github.com/JarbasAl))
 
 ## [9.3.5a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.3.5a1) (2026-08-11)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.3.4a2...9.3.5a1)
 
-**Merged pull requests:**
-
-- fix: bound OVOSSkill.\_wait\_response so get\_response can't hang forever [\#514](https://github.com/OpenVoiceOS/ovos-workshop/pull/514) ([JarbasAl](https://github.com/JarbasAl))
-
 ## [9.3.4a2](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.3.4a2) (2026-08-11)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.3.4a1...9.3.4a2)
-
-**Merged pull requests:**
-
-- Revert "fix: do not silently disable fallback skills that predate can\_answer" \(\#515\) [\#517](https://github.com/OpenVoiceOS/ovos-workshop/pull/517) ([JarbasAl](https://github.com/JarbasAl))
 
 ## [9.3.4a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.3.4a1) (2026-08-11)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.3.3a1...9.3.4a1)
 
-**Merged pull requests:**
-
-- fix: do not silently disable fallback skills that predate can\_answer [\#515](https://github.com/OpenVoiceOS/ovos-workshop/pull/515) ([JarbasAl](https://github.com/JarbasAl))
-
 ## [9.3.3a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.3.3a1) (2026-08-01)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.3.2a2...9.3.3a1)
-
-**Merged pull requests:**
-
-- fix\(ci\): coverage workflow installs test skills that no longer exist [\#506](https://github.com/OpenVoiceOS/ovos-workshop/pull/506) ([JarbasAl](https://github.com/JarbasAl))
 
 ## [9.3.2a2](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.3.2a2) (2026-08-01)
 
@@ -1197,15 +1393,15 @@
 
 ## [0.0.16a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/0.0.16a1) (2023-12-29)
 
-[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/0.0.15...0.0.16a1)
-
-## [0.0.15](https://github.com/OpenVoiceOS/ovos-workshop/tree/0.0.15) (2023-12-29)
-
-[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/0.0.15a6...0.0.15)
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/0.0.15a6...0.0.16a1)
 
 ## [0.0.15a6](https://github.com/OpenVoiceOS/ovos-workshop/tree/0.0.15a6) (2023-12-29)
 
-[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/0.0.15a5...0.0.15a6)
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/0.0.15...0.0.15a6)
+
+## [0.0.15](https://github.com/OpenVoiceOS/ovos-workshop/tree/0.0.15) (2023-12-29)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/0.0.15a5...0.0.15)
 
 ## [0.0.15a5](https://github.com/OpenVoiceOS/ovos-workshop/tree/0.0.15a5) (2023-12-29)
 

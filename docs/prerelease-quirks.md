@@ -9,6 +9,29 @@ This file resets at the next stable release. At that point its contents
 become upgrade notes for the `8.0.0 -> next-stable` jump, and a new, empty
 quirks log starts.
 
+## 9.10.2a1 — a malformed `.voc` line no longer stops a skill from loading
+
+Every `.intent` and `.blacklist` file a skill loads resolves inline `<name>`
+references from a table of every `.voc` in the locale. Building that table
+expanded each `.voc` line without catching `MalformedTemplate`, so one line
+`ovos-spec-tools` refuses aborted `register_intent_file`. The whole skill then
+failed to load, even when the bad file had nothing to do with the intent. A
+legacy `a|b` alias line, which newer `ovos-spec-tools` reject as a pipe outside
+a group, is the common case. The line is now skipped with the same warning
+`VocabularyFile.load` logs for it, and the file's other lines stay in the table.
+
+## 9.8.17a1 — resource caches re-check their tree at most every 2 seconds
+
+The directory listings, file indexes and locale vocabularies memoized in 9.8.6
+were revalidated on every lookup by stat'ing every directory walked and every
+`.voc` read. A skill resolves dozens of resource files per language, so on a
+hub serving 11 languages that was about a quarter of each skill's load time.
+A cached result whose tree was found unchanged less than 2 seconds ago is now
+reused without checking it again. A file added to or edited in an installed
+skill is still seen, at most 2 seconds later. A file deleted or renamed in
+that window can still be returned by a lookup until then, and reading it
+raises `FileNotFoundError`.
+
 ## 9.6.2a4 — `intent_files` decorator registrations now carry context gates
 
 A decorated handler's `intent_files` entries reach `register_intent_file`
@@ -182,6 +205,71 @@ Intent layers now gate via intent context instead of enable/disable
 `ovos-bus-client` cap widened `<2.0.0` -> `<3.0.0` (#416). Word-list joining
 uses JSON-based euphony rules (#405). New yesno/selection agent plugins
 (#390). New spec topic `ovos.utterance.speak` emitted (#425).
+
+## 8.0.4a3 (#400) — `CommonQuerySkill` and `UniversalCommonQuerySkill` removed
+
+`ovos_workshop/skills/common_query_skill.py` is deleted, with
+`CommonQuerySkill` and `CQSMatchLevel`, and `UniversalCommonQuerySkill` is
+deleted from `ovos_workshop/skills/auto_translatable.py`.
+
+Both were warned, and the warning named `CommonQuerySkill`.
+`common_query_skill.py:60` raised it, with 4.0.0 as the removal version.
+
+`UniversalCommonQuerySkill` inherited that warning from its parent and carried
+none of its own, so a search of the logs for its name found nothing.
+
+An import of either raises. Replace the base class with a method of a regular
+`OVOSSkill`:
+
+```python
+from ovos_workshop.decorators import common_query
+from ovos_workshop.skills import OVOSSkill
+
+
+class MySkill(OVOSSkill):
+    @common_query()
+    def handle_question(self, phrase: str, lang: str):
+        return "the answer", 0.8
+```
+
+Write the parentheses. `common_query` is a decorator factory, so a bare
+`@common_query` binds the method to the factory's inner function, sets no
+`common_query` attribute, and the skill never announces itself to the
+pipeline.
+
+The handler takes the phrase and the language and returns an `(answer,
+confidence)` pair. A confidence below `0.5` is not offered to the contest. A
+skill registers one such handler: if two methods carry the decorator, only one
+of them is registered, and which one depends on attribute order.
+
+The body of a `CQS_match_query_phrase` does not port across unchanged. The
+arity, the return shape and the choice of the confidence all changed:
+
+* **Arity.** The old method took the phrase alone. The new handler is called
+  with the phrase and the language, `ovos.py:1119`.
+* **Return shape.** The old method returned
+  `Optional[Tuple[str, CQSMatchLevel, Optional[dict]]]`: the matched portion of
+  the phrase, a match level, and optional callback data.
+* **What a ported three-tuple does.** The new call site unpacks two names, so it
+  raises `ValueError: too many values to unpack (expected 2)`. The framework
+  catches it and logs the traceback, `ovos.py:1121`, and the skill answers
+  nothing: the user hears silence, and the reason is in the log.
+* **Who chooses the number.** The old skill returned a `CQSMatchLevel`, and the
+  framework turned it into a float in `__calc_confidence`.
+* **The seeds to start from.** That calculation began at `EXACT` 0.9,
+  `CATEGORY` 0.6 or `GENERAL` 0.5, then added four terms: the consumed portion
+  of the phrase, the sentence count, the relevance and a word-count modifier.
+  The handler now returns the confidence itself, and those three seeds are where
+  to start. They are also why the floor above is `0.5`: `GENERAL` sat exactly on
+  it.
+
+Which release carries the removal, measured from the published artifacts:
+`8.0.4a2` still ships both surfaces, `8.0.4a4` ships neither, and the tag
+`8.0.4a3` has no files on PyPI. So the first installable release without them
+is `8.0.4a4`.
+
+The stable channel is unaffected. The newest stable is `8.0.0`, which is older
+than the removal, so only an install that allows prereleases can reach it.
 
 ## 8.0.1a1 - 8.0.4a4
 

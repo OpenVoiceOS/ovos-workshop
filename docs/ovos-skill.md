@@ -2,7 +2,7 @@
 
 **Module:** `ovos_workshop.skills.ovos.OVOSSkill`
 
-See the manual's [OVOSSkill](https://tigregotico.github.io/ovos-technical-manual/ovos-skill/) page for the
+See the manual's [OVOSSkill](https://openvoiceos.github.io/beta-technical-manual/ovos-skill/) page for the
 skill-author-focused guide. This page adds exact source citations and is kept for repo-local reference.
 
 `OVOSSkill` is the base class that all OVOS skills inherit from. It handles startup, intent registration, resource loading, settings, event management, GUI, and shutdown.
@@ -123,7 +123,7 @@ choice = self.ask_selection(["A", "B", "C"], "Pick one")
 
 `get_response` suspends the converse channel for this skill until the user responds or a timeout is hit. Raise `AbortQuestion` to cancel gracefully.
 
-`ask_yesno` and `ask_selection` are backed by pluggable engine plugins. The active plugin can be set per-skill via `settings.json` (`ask_yesno_plugin`, `ask_selection_plugin`) or system-wide in `mycroft.conf` under the `skills` block. Defaults are `ovos-solver-yes-no-plugin` and `ovos-option-matcher-fuzzy-plugin`, both installed as runtime dependencies. See [skill-interaction.md](skill-interaction.md) for full configuration reference.
+`ask_yesno` and `ask_selection` are backed by pluggable engine plugins. The active plugin can be set per-skill via `settings.json` (`ask_yesno_plugin`, `ask_selection_plugin`) or system-wide in `mycroft.conf` under the `skills` block. Defaults are `ovos-yes-no-plugin` and `ovos-option-matcher-fuzzy-plugin`, both installed as runtime dependencies. See [skill-interaction.md](skill-interaction.md) for full configuration reference.
 
 ## Intent Registration
 

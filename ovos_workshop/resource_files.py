@@ -16,7 +16,10 @@
 import abc
 import json
 import re
+import time
 from collections import namedtuple
+import os
+from functools import lru_cache
 from os import walk
 from os.path import dirname
 from pathlib import Path
@@ -42,6 +45,7 @@ SkillResourceTypes = namedtuple(
         "vocabulary",
         "word",
         "blacklist",
+        "required",
         "qml",
         "json"
     ]
@@ -93,17 +97,176 @@ def match_lang_directories(lang: str, base_dirs: List[Path]) -> List[Path]:
     """
     candidates = []
     for directory in base_dirs:
-        if directory.exists():
-            for folder in directory.iterdir():
-                if folder.is_dir():
-                    # ovos_spec_tools owns the language-distance policy and
-                    # its threshold; a directory whose name is not a usable
-                    # match for `lang` scores beyond it and is skipped.
-                    if lang_matches(lang, folder.name):
-                        candidates.append((folder, lang_distance(lang, folder.name)))
+        names = _subdirectory_names(directory)
+        # An exact (case-insensitive) directory match is the nearest any
+        # name can be, so trust it and skip every other name in this
+        # directory rather than scoring all of them. A skill that ships one
+        # locale directory per served language costs little either way, but
+        # one that ships far more than the hub serves (a skill with its own
+        # large multi-language locale tree, shared with skills that serve
+        # only a handful) paid ovos_spec_tools' lang_matches/lang_distance
+        # once per unmatched name per lookup -- measured 7-9s of an 11-
+        # language boot's skill-load phase on the skill with the fleet's
+        # largest locale tree (65 directories, ~130 files each).
+        exact = [name for name in names if name.lower() == lang.lower()]
+        if exact:
+            candidates += [(Path(directory, name), 0.0) for name in exact]
+            continue
+        for name in names:
+            # ovos_spec_tools owns the language-distance policy and its
+            # threshold; a directory whose name is not a usable match for
+            # `lang` scores beyond it and is skipped.
+            distance = _lang_dir_distance(lang, name)
+            if distance is not None:
+                candidates.append((Path(directory, name), distance))
     # sort by distance to target lang code
     candidates = sorted(candidates, key=lambda k: k[1])
     return [c[0] for c in candidates]
+
+
+# A skill resolves its resources once per (language, resource type) and once
+# per resource file, and a skill that ships dozens of locales paid for listing
+# and language-matching every one of them on each call: on a hub serving 11
+# languages that was ~65 directories x ~26 lookups x 11 languages per skill,
+# plus an os.walk per intent/vocab/dialog file. Package directories do not
+# change while they are installed, and a reinstall replaces them (new inode,
+# new mtime), so both are memoized on (path, inode, mtime).
+_DIR_CACHE_MAX = 4096
+_subdir_cache: Dict[str, Tuple[Tuple[int, int], Tuple[str, ...]]] = {}
+_file_index_cache: Dict[str, Tuple[tuple, Dict[str, Path], List[float]]] = {}
+
+
+def _dir_identity(directory) -> Optional[Tuple[int, int]]:
+    try:
+        st = os.stat(directory)
+    except OSError:
+        return None
+    return st.st_ino, st.st_mtime_ns
+
+
+def _subdirectory_names(directory) -> Tuple[str, ...]:
+    """Names of the immediate subdirectories of `directory`, memoized."""
+    key = str(directory)
+    identity = _dir_identity(key)
+    if identity is None:
+        return ()
+    cached = _subdir_cache.get(key)
+    if cached is not None and cached[0] == identity:
+        return cached[1]
+    try:
+        with os.scandir(key) as entries:
+            names = tuple(sorted(e.name for e in entries if e.is_dir()))
+    except OSError:
+        return ()
+    if len(_subdir_cache) >= _DIR_CACHE_MAX:
+        _subdir_cache.clear()
+    _subdir_cache[key] = (identity, names)
+    return names
+
+
+@lru_cache(maxsize=8192)
+def _lang_dir_distance(lang: str, name: str) -> Optional[float]:
+    """lang_distance for a usable language directory name, else None."""
+    if not lang_matches(lang, name):
+        return None
+    return lang_distance(lang, name)
+
+
+def _tree_still_matches(signature) -> bool:
+    """True when every directory and file recorded in `signature` still has
+    the identity it had when the cached result was built.
+
+    A directory's mtime moves when an entry is added, removed or renamed in
+    it -- but only in it, not in its subdirectories -- so a recursive cache
+    records every directory it walked, and every file whose content it used.
+    """
+    for kind, path, identity in signature:
+        try:
+            st = os.stat(path)
+        except OSError:
+            return False
+        if kind == "d":
+            current = (st.st_ino, st.st_mtime_ns)
+        else:
+            current = (st.st_ino, st.st_mtime_ns, st.st_size)
+        if current != identity:
+            return False
+    return True
+
+
+#: A cached lookup whose tree was found unchanged this recently is reused
+#: without stat'ing the tree again. Loading one skill resolves dozens of
+#: resource files per language, and each lookup re-stat'ed every directory and
+#: every .voc the cached result was built from: about a quarter of a skill's
+#: load time on a hub serving 11 languages, more where the package lives on a
+#: network volume. A file added to an installed package is still seen, at most
+#: this many seconds later. A file deleted or renamed in that window is still
+#: returned until then, so a read of it fails with FileNotFoundError.
+_REVALIDATE_AFTER_S = 2.0
+
+
+def _still_fresh(signature, checked: List[float]) -> bool:
+    """`_tree_still_matches`, answered from the last check while it is
+    recent. `checked` holds the monotonic time of that check and is updated."""
+    now = time.monotonic()
+    if now - checked[0] < _REVALIDATE_AFTER_S:
+        return True
+    if _tree_still_matches(signature):
+        checked[0] = now
+        return True
+    return False
+
+
+def _walk_file_index(directory) -> Dict[str, Path]:
+    """file name -> path for every file under `directory`, memoized.
+
+    Reproduces what ResourceFile._locate's walk returned: when several
+    subdirectories hold the same file name, the one the walk reaches last.
+    The cached index is reused only while every directory the walk visited
+    is unchanged, so a file added anywhere in the tree is seen.
+    """
+    key = str(directory)
+    cached = _file_index_cache.get(key)
+    if cached is not None and _still_fresh(cached[0], cached[2]):
+        return cached[1]
+    index: Dict[str, Path] = {}
+    signature = []
+    for root, _, file_names in walk(key):
+        identity = _dir_identity(root)
+        if identity is None:
+            continue
+        signature.append(("d", root, identity))
+        for file_name in file_names:
+            index[file_name] = Path(root, file_name)
+    if not signature:
+        return {}
+    if len(_file_index_cache) >= _DIR_CACHE_MAX:
+        _file_index_cache.clear()
+    _file_index_cache[key] = (tuple(signature), index, [time.monotonic()])
+    return index
+
+
+def _foreign_lang_dirs(directory: Path, root_dir: str,
+                       lang: Optional[str]) -> set:
+    """
+    Language subdirectories of the locale tree that must not answer for `lang`.
+
+    Only the ``locale`` base is pruned. OVOS-INTENT-2 §2 states that all
+    localized resources live under a single ``locale/`` directory "with one
+    subdirectory per language", so every first-level subdirectory there is a
+    language directory. A ``<skill>/<res_dirname>/`` tree is not described by
+    that specification, so its subdirectory names carry no such guarantee and
+    it is left alone.
+
+    @param directory: base directory about to be walked
+    @param root_dir: skill root directory
+    @param lang: requested BCP-47 language code, or None for a language-blind
+        lookup, which prunes nothing
+    @return: set of directories to prune from the walk
+    """
+    if not lang or directory != Path(root_dir, "locale"):
+        return set()
+    return {folder for folder in directory.iterdir() if folder.is_dir()}
 
 
 def find_resource(res_name: str, root_dir: str, res_dirname: str,
@@ -130,19 +293,25 @@ def find_resource(res_name: str, root_dir: str, res_dirname: str,
         Path: The full path to the resource file or None if not found
     """
     if lang:
+        # OVOS-INTENT-2 §2: "A loader resolves a resource by searching the
+        # language directory and all its subdirectories, recursively."
+        # locate_lang_directories returns the usable matches nearest first, so
+        # the first hit is the closest language that ships the resource.
         for directory in locate_lang_directories(lang, root_dir, '.'):
-            # Iterate over nodes in the language directory
-            for x in directory.iterdir():
-                if x.is_file() and res_name == x.name:
-                    return x
-                elif x.is_dir() and x.name == res_dirname:
-                    for y in x.iterdir():
-                        # Iterate over resource subdirectories within a lang dir
-                        if y.is_file() and res_name == y.name:
-                            return y
+            for candidate in sorted(directory.rglob(res_name)):
+                if candidate.is_file():
+                    return candidate
 
     for directory in locate_base_directories(root_dir, res_dirname):
-        for d, _, file_names in walk(directory):
+        skip = _foreign_lang_dirs(directory, root_dir, lang)
+        for d, dir_names, file_names in walk(directory):
+            # Prune the language directories of the locale tree. OVOS-INTENT-2
+            # §2 gives locale/ "one subdirectory per language", so each of
+            # these IS a language directory: the ones that match `lang` were
+            # already searched above, and the ones that do not must not answer
+            # a request for `lang`. Without this the walk returned whichever
+            # language scandir happened to list first.
+            dir_names[:] = [n for n in dir_names if Path(d, n) not in skip]
             if res_name in file_names:
                 return Path(directory, d, res_name)
 
@@ -266,6 +435,7 @@ class ResourceType:
             vocab="vocab",
             word="dialog",
             blacklist="vocab",
+            required="vocab",
             qml="gui"
         )
 
@@ -318,19 +488,16 @@ class ResourceFile:
                 if file_name in file_names:
                     file_path = Path(directory, file_name)
 
-        # check the skill resources
-        if file_path is None:
-            walk_directory = str(self.resource_type.base_directory)
-            for directory, _, file_names in walk(walk_directory):
-                if file_name in file_names:
-                    file_path = Path(directory, file_name)
+        # check the skill resources (package data: indexed once per
+        # directory instead of walked once per resource file)
+        if file_path is None and self.resource_type.base_directory is not None:
+            file_path = _walk_file_index(
+                self.resource_type.base_directory).get(file_name)
 
         # check ovos-workshop resources
         if file_path is None and self.resource_type.workshop_directory is not None:
-            walk_directory = str(self.resource_type.workshop_directory)
-            for directory, _, file_names in walk(walk_directory):
-                if file_name in file_names:
-                    file_path = Path(directory, file_name)
+            file_path = _walk_file_index(
+                self.resource_type.workshop_directory).get(file_name)
 
         if file_path is None:
             LOG.debug(f"Could not find resource file {file_name} for lang: {self.resource_type.language}")
@@ -634,10 +801,18 @@ class BlacklistFile(ResourceFile):
         for phrase in phrases:
             if any(c in phrase for c in "(|[<"):
                 LOG.warning(
-                    f"blacklist entry {phrase!r} still carries unexpanded "
+                    f"{self.resource_type.file_extension} entry {phrase!r} "
+                    f"still carries unexpanded "
                     f"template syntax and will never match; fix the source "
                     f"line in {self.file_path}")
         return phrases
+
+
+class RequiredFile(BlacklistFile):
+    """Defines a required-keywords file (OVOS-INTENT-2 §4.5): a slot-free
+    list of keywords of which at least one must occur in an utterance for
+    the sibling intent (same base name) to match. It loads exactly as a
+    blacklist file does."""
 
 
 class SkillResources:
@@ -651,6 +826,9 @@ class SkillResources:
         self.types = self._define_resource_types()
         self._dialog_renderer = dialog_renderer
         self.static = dict()
+        # (directories, file signature, vocabularies, last check) of the last
+        # _locale_vocabularies() call, see there
+        self._vocabularies_memo: Optional[tuple] = None
 
     @property
     def dialog_renderer(self) -> MustacheDialogRenderer:
@@ -716,6 +894,7 @@ class SkillResources:
             vocabulary=ResourceType("vocab", ".voc", self.language),
             word=ResourceType("word", ".word", self.language),
             blacklist=ResourceType("blacklist", ".blacklist", self.language),
+            required=ResourceType("required", ".required", self.language),
             qml=ResourceType("qml", ".qml"),
             json=ResourceType("json", ".json", self.language)
         )
@@ -782,14 +961,45 @@ class SkillResources:
         vocabulary of that name. User overrides take precedence over the skill's
         own resources, which take precedence over workshop-shipped resources.
         """
-        vocabularies: Dict[str, List[str]] = {}
+        # Called for every .intent and .blacklist file the skill loads, and
+        # each call walked the vocabulary tree and read and expanded every
+        # .voc in it again. The map is reused while every directory walked
+        # and every .voc read still has the identity it had (one stat each,
+        # no reads); a user override directory is never cached.
         vocab_type = self.types.vocabulary
+        cacheable = not vocab_type.user_directory
+        if cacheable:
+            memo = self._vocabularies_memo
+            if memo is not None and memo[0] == (vocab_type.base_directory,
+                                                vocab_type.workshop_directory) \
+                    and _still_fresh(memo[1], memo[3]):
+                return {name: list(members) for name, members in memo[2].items()}
+        signature: list = []
+        vocabularies = self._read_locale_vocabularies(vocab_type, signature)
+        if cacheable:
+            self._vocabularies_memo = (
+                (vocab_type.base_directory, vocab_type.workshop_directory),
+                tuple(signature),
+                {name: list(members) for name, members in vocabularies.items()},
+                [time.monotonic()])
+        return vocabularies
+
+    def _read_locale_vocabularies(self, vocab_type,
+                                  signature: Optional[list] = None
+                                  ) -> Dict[str, List[str]]:
+        """Read every .voc in the vocabulary tree; when `signature` is given,
+        append the identity of each directory walked and each file read."""
+        vocabularies: Dict[str, List[str]] = {}
         for base in (vocab_type.user_directory,
                      vocab_type.base_directory,
                      vocab_type.workshop_directory):
             if not base:
                 continue
             for directory, _, files in walk(str(base)):
+                if signature is not None:
+                    identity = _dir_identity(directory)
+                    if identity is not None:
+                        signature.append(("d", directory, identity))
                 for file_name in files:
                     if not file_name.endswith(".voc"):
                         continue
@@ -797,12 +1007,32 @@ class SkillResources:
                     if name in vocabularies:
                         continue
                     members: List[str] = []
-                    with open(Path(directory, file_name)) as voc_file:
+                    voc_path = Path(directory, file_name)
+                    if signature is not None:
+                        try:
+                            st = os.stat(voc_path)
+                            signature.append(("f", str(voc_path),
+                                              (st.st_ino, st.st_mtime_ns, st.st_size)))
+                        except OSError:
+                            pass
+                    with open(voc_path) as voc_file:
                         for line in (ln.strip().lower() for ln in voc_file):
                             if line and not line.startswith("#"):
                                 # a .voc line MAY hold comma/parenthesis
                                 # alternates; every phrasing is a member
-                                members.extend(flatten_list(expand(line)))
+                                try:
+                                    members.extend(flatten_list(expand(line)))
+                                except MalformedTemplate as err:
+                                    # Skipped as VocabularyFile.load skips
+                                    # it: this table is built for every
+                                    # .intent and .blacklist, so one bad
+                                    # line in any .voc must not abort them.
+                                    LOG.warning(
+                                        f"Skipping malformed template line "
+                                        f"in {voc_path} (skill_id="
+                                        f"{self.skill_id}, resource={name}, "
+                                        f"lang={self.language}): {line!r} "
+                                        f"({err})")
                     if members:
                         vocabularies[name] = members
         return vocabularies
@@ -823,6 +1053,24 @@ class SkillResources:
         blacklist_file.skill_id = self.skill_id
         blacklist_file.vocabularies = self._locale_vocabularies()
         return blacklist_file.load()
+
+    def load_required_file(self, name: str) -> List[str]:
+        """
+        Loads the keywords contained in a required-keywords file.
+
+        A required-keywords file lists slot-free keywords, and the sibling
+        intent (the ``.intent`` sharing its base name) matches only when one
+        of them occurs in the utterance.
+
+        Args:
+            name: name of the required-keywords file (no extension needed)
+        Returns:
+            A list of required keywords, empty when the file does not exist
+        """
+        required_file = RequiredFile(self.types.required, name)
+        required_file.skill_id = self.skill_id
+        required_file.vocabularies = self._locale_vocabularies()
+        return required_file.load()
 
     def locate_qml_file(self, name: str) -> str:
         qml_file = QmlFile(self.types.qml, name)

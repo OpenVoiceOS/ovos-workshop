@@ -3,7 +3,7 @@ import time
 from os.path import exists
 from pathlib import Path
 from threading import RLock
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Set
 import re
 import warnings
 from ovos_bus_client.message import Message, dig_for_message
@@ -15,12 +15,12 @@ from ovos_utils.log import LOG, log_deprecation
 # OVOS-INTENT-4 keyword-intent definition primitives, re-exported from ovos-spec-tools.
 from ovos_spec_tools import (Intent, IntentBuilder, open_intent_envelope,
                              SpecMessage, INTENT_FILE_SUFFIX,
-                             declared_slot_types, inline_keywords, expand,
-                             MalformedTemplate)
+                             declared_slot_types, declared_slots,
+                             inline_keywords, expand, MalformedTemplate)
 from ovos_spec_tools.expansion import strip_type_prefixes
 from ovos_spec_tools.resources import read_resource_file
 
-from ovos_workshop.decorators import ContextGate
+from ovos_workshop.decorators import ContextGate, check_required_slots
 from ovos_workshop.version import VERSION_MAJOR
 
 # Deprecated adapt/padatious shims are removed in the next MAJOR release.
@@ -84,6 +84,11 @@ class _AdaptIntentApi:
 
     def __init__(self, iface: "IntentServiceInterface"):
         self._iface = iface
+        # Legacy ``register_vocab`` emits waiting for an adapt intent that
+        # names their vocabulary, keyed by unmunged vocab name, and the names
+        # an intent has referenced already (see emit_legacy_register_vocab).
+        self._pending_vocab: Dict[str, list] = {}
+        self._vocab_in_use: set = set()
 
     @property
     def bus(self):
@@ -145,17 +150,73 @@ class _AdaptIntentApi:
     #  dual-emit (see IntentServiceInterface.register_keyword/register_intent)
     # ------------------------------------------------------------------
 
-    def emit_legacy_register_vocab(self, vocab_type: str, entity: str,
+    def emit_legacy_register_vocab(self, msg: Message, vocab_type: str,
+                                   entity: str,
                                    aliases: Optional[List[str]] = None,
                                    lang: str = None):
+        """Queue the legacy adapt ``register_vocab`` emit until an adapt
+        intent of this skill names the vocabulary.
+
+        Only the adapt engine reads the legacy topic, and only for the
+        vocabularies its intents require. A skill registers every .voc it
+        ships, in every language, one message per phrase and alias -- tens of
+        thousands on a multilingual runtime, most of them for skills with no
+        adapt intent at all, each one relayed to every bus client.
+        ``emit_legacy_register_intent`` flushes a vocabulary ahead of the
+        intent that names it; once named, later registrations go out at once.
+        """
+        key = self._iface._unmunge_vocab_name(vocab_type)
+        if key in self._vocab_in_use:
+            self._send_legacy_register_vocab(msg, vocab_type, entity, aliases, lang)
+        else:
+            self._pending_vocab.setdefault(key, []).append(
+                (msg, vocab_type, entity, list(aliases) if aliases else [], lang))
+
+    def _flush_legacy_vocab(self, intent_parser: object) -> None:
+        """Send the queued vocabulary an adapt intent is about to reference.
+
+        The languages this intent's ``ovos.intent.register.keyword``
+        registration goes out in (``_spec_keyword_langs``, the only other
+        consumer of that computation) are carried here directly rather than
+        threaded in as an argument. That payload lists every sample of every
+        vocabulary the intent names, and the adapt engine registers each one
+        as it registers a legacy ``register_vocab`` that has no alias. Such a
+        queued entry is dropped instead of sent a second time: a skill that
+        names a few hundred stations in eleven languages otherwise sends
+        thousands of messages to say what one registration per language
+        already says. An entry with aliases still goes out, because only the
+        legacy topic carries ``alias_of``.
+        """
+        carried_langs = self._iface._spec_keyword_langs(intent_parser.name,
+                                                         intent_parser)
+        referenced = [r[0] for r in intent_parser.requires] + \
+            [o[0] for o in intent_parser.optional] + \
+            [n for group in intent_parser.at_least_one for n in group] + \
+            list(intent_parser.excludes)
+        for vocab_type in referenced:
+            key = self._iface._unmunge_vocab_name(vocab_type)
+            self._vocab_in_use.add(key)
+            for queued in self._pending_vocab.pop(key, []):
+                _msg, _vocab_type, _entity, aliases, lang = queued
+                if lang in carried_langs and not aliases:
+                    continue
+                self._send_legacy_register_vocab(*queued)
+
+    def _send_legacy_register_vocab(self, msg: Message, vocab_type: str,
+                                    entity: str,
+                                    aliases: Optional[List[str]] = None,
+                                    lang: str = None):
         """Emit the legacy adapt ``register_vocab`` topic (entity + aliases).
+
+        `msg` is the caller's stamped copy, carrying this skill as the
+        producer. The adapt engine reads the legacy producer from the
+        context, so digging the ambient message here would attribute the
+        vocabulary to whichever component the skill happens to be handling
+        while the intent it belongs to went out attributed correctly.
 
         TODO: drop once the adapt pipeline consumes ovos.intent.register.keyword (INTENT-4 §5) directly.
         """
         aliases = aliases or []
-        msg = dig_for_message() or Message("")
-        if "skill_id" not in msg.context:
-            msg.context["skill_id"] = self.skill_id
         entity_data = {'entity_value': entity,
                        'entity_type': vocab_type,
                        'lang': lang}
@@ -179,6 +240,7 @@ class _AdaptIntentApi:
 
         TODO: drop once the adapt pipeline consumes ovos.intent.register.keyword (INTENT-4 §5) directly.
         """
+        self._flush_legacy_vocab(intent_parser)
         data = dict(intent_parser.__dict__)
         # OVOS-CONTEXT-1 §6/§6.1 gating declarations, riding as unknown-field
         # extensions per INTENT-4 §5.3. Merged onto a copy of the parser's
@@ -219,7 +281,9 @@ class _AdaptIntentApi:
         self._iface.register_intent(name, intent_parser)
 
     def set_context(self, context: str, word: str, origin: str,
-                     original_key: Optional[str] = None):
+                     original_key: Optional[str] = None,
+                     turns_remaining: Optional[int] = None,
+                     expires_at: Optional[float] = None):
         """Add adapt-engine context (adapt-engine only).
 
         `context` is the munged (alphanumeric_skill_id + context) legacy
@@ -231,33 +295,54 @@ class _AdaptIntentApi:
         `session` bound to `msg` (`SessionManager.get(msg)`, ovos-spec-tools
         >=1.10.3a1) via `Session.set_intent_context` - `forward`/`reply`
         derived from `msg` stamp from that same bound object (CONTEXT-1
-        §5.3), so the write rides out on whatever this call emits next. The
-        legacy `add_context` message below is a *different* mechanism (the
-        adapt-engine `session.context` field, not `intent_context`) kept for
-        cores that still consume it, and warns once per process via
+        §5.3), so the write rides out on whatever this call emits next.
+
+        With `original_key` unset no session write happens at all. That is
+        the path the legacy `mycroft.skill.set_cross_context` listener takes
+        (`OVOSSkill.handle_set_cross_context`): a Message that announces a
+        context change must not cause a `session.intent_context` write in
+        every receiver (§5.0), so that path carries the write to the
+        adapt-engine `session.context` field only, through the legacy
+        `add_context` message below. That message warns once per process via
         `_legacy_warn_add_context_once` (see that helper).
+
+        `turns_remaining` and `expires_at` are CONTEXT-1 §2 decay fields,
+        passed straight through to `Session.set_intent_context`. Omitted,
+        they keep the pre-existing behaviour: `expires_at` defaults to
+        `now + context.timeout` (minutes, default 2) **read from the process
+        making this call**, which on a satellite is not the orchestrator's
+        configuration, so the §5.3 orchestrator-side default decay never
+        applies to an entry written here; `turns_remaining` is unset (the
+        one-turn gate `{"value": null, "turns_remaining": 1}` is §3.2's
+        flag-context worked example, which §1.2 describes in prose, and it
+        is reachable by passing `turns_remaining=1` explicitly).
         """
         msg = dig_for_message() or Message("")
         if "skill_id" not in msg.context:
             msg.context["skill_id"] = self.skill_id
         if original_key is not None:
             session = SessionManager.get(msg)
-            # OVOS-CONTEXT-1: mirror ovos-core's decay policy
-            # (`context.timeout`, minutes, default 2) so a skill-side write
-            # folds into the registry with the SAME `expires_at` a core-side
-            # write would carry - an omitted `expires_at` here produced
-            # immortal entries that stripped core's decay stamp for that
-            # key. One decay policy on both write paths.
-            context_cfg = Configuration().get('context', {})
-            timeout_s = context_cfg.get('timeout', 2) * 60
-            expires_at = time.time() + timeout_s if timeout_s > 0 else None
+            if expires_at is None:
+                # OVOS-CONTEXT-1: mirror ovos-core's decay policy
+                # (`context.timeout`, minutes, default 2) so a skill-side
+                # write folds into the registry with the SAME `expires_at`
+                # a core-side write would carry - an omitted `expires_at`
+                # here produced immortal entries that stripped core's decay
+                # stamp for that key. One decay policy on both write paths.
+                context_cfg = Configuration().get('context', {})
+                timeout_s = context_cfg.get('timeout', 2) * 60
+                expires_at = time.time() + timeout_s if timeout_s > 0 else None
             session.set_intent_context(original_key, word,
                                         scope="private",
                                         owner_id=self.skill_id,
-                                        expires_at=expires_at)
-        # `add_context` mutates the adapt-engine `session.context` field, a
-        # different mechanism than `intent_context` above, kept for
-        # orchestrators that predate OVOS-CONTEXT-1 and still consume it.
+                                        expires_at=expires_at,
+                                        turns_remaining=turns_remaining)
+        # `add_context` carries the write to the adapt-engine
+        # `session.context` field, kept for orchestrators that predate
+        # OVOS-CONTEXT-1 and still consume it. A modern core folds the same
+        # key back into `session.intent_context`, so for a modern core this
+        # is a write-through of the session write above, not a second
+        # mutation.
         _legacy_warn_add_context_once()
         data = {'context': context, 'word': word, 'origin': origin}
         if original_key is not None:
@@ -363,7 +448,9 @@ class _PadatiousIntentApi:
                                        file_name: str = '',
                                        slot_blacklist: Optional[Dict[str, List[str]]] = None,
                                        requires_context: Optional[List[ContextGate]] = None,
-                                       excludes_context: Optional[List[ContextGate]] = None):
+                                       excludes_context: Optional[List[ContextGate]] = None,
+                                       required_keywords: Optional[List[str]] = None,
+                                       required_slots: Optional[List[str]] = None):
         """Emit the legacy ``padatious:register_intent`` topic.
 
         TODO: drop once the padatious pipeline consumes ovos.intent.register.template (INTENT-4 §6) directly.
@@ -375,6 +462,8 @@ class _PadatiousIntentApi:
                                    'lang': lang,
                                    'blacklisted_words': blacklisted_words,
                                    'slot_blacklist': slot_blacklist or {},
+                                   'required_keywords': required_keywords or [],
+                                   'required_slots': required_slots or [],
                                    # OVOS-CONTEXT-1 §6/§6.1 gating
                                    # declarations, riding as unknown-field
                                    # extensions per INTENT-4 §5.3
@@ -431,7 +520,9 @@ class IntentServiceInterface:
         self.registered_intents: List[tuple] = []
         self.detached_intents: List[tuple] = []
         self._iterator_lock = RLock()
-        self._adapt_keyword_samples: dict = {}
+        # (vocab_type, lang) -> samples, a dict used as an ordered set:
+        # membership is O(1) and the payload keeps registration order
+        self._adapt_keyword_samples: Dict[tuple, Dict[str, None]] = {}
         self._adapt = _AdaptIntentApi(self)
         self._padatious = _PadatiousIntentApi(self)
 
@@ -474,13 +565,14 @@ class IntentServiceInterface:
         msg.context["skill_id"] = self.skill_id
         aliases = aliases or []
 
-        samples = self._adapt_keyword_samples.setdefault((vocab_type, lang), [])
+        samples = self._adapt_keyword_samples.setdefault((vocab_type, lang), {})
         for value in [entity, *aliases]:
-            if value and value not in samples:
-                samples.append(value)
+            if value:
+                samples[value] = None
 
         # TODO: drop once _AdaptIntentApi.emit_legacy_register_vocab is removed.
-        self._adapt.emit_legacy_register_vocab(vocab_type, entity, aliases, lang)
+        self._adapt.emit_legacy_register_vocab(msg, vocab_type, entity,
+                                               aliases, lang)
 
     def _unmunge_vocab_name(self, vocab_type: str) -> str:
         prefix = _AdaptIntentApi.to_alnum(self.skill_id)
@@ -489,7 +581,7 @@ class IntentServiceInterface:
         return vocab_type
 
     def _get_keyword_samples(self, vocab_type: str, lang: str
-                             ) -> Optional[List[str]]:
+                             ) -> Optional[Dict[str, None]]:
         """Look up cached samples for a (possibly munged) vocab type."""
         samples = self._adapt_keyword_samples.get((vocab_type, lang))
         if samples is None:
@@ -508,10 +600,11 @@ class IntentServiceInterface:
                                 "samples": list(samples)})
         return descriptors
 
-    def _emit_spec_keyword_intent(self, msg: Message, name: str,
-                                  intent_parser: object,
-                                  requires_context: Optional[List[ContextGate]] = None,
-                                  excludes_context: Optional[List[ContextGate]] = None):
+    def _spec_keyword_langs(self, name: str, intent_parser: object,
+                            warn: bool = False) -> Set[str]:
+        """The languages an ``ovos.intent.register.keyword`` registration of
+        this adapt intent goes out in: those where every vocabulary it names
+        has cached samples."""
         required_names = [r[0] for r in intent_parser.requires]
         optional_names = [o[0] for o in intent_parser.optional]
         one_of_groups = [list(g) for g in intent_parser.at_least_one]
@@ -521,15 +614,16 @@ class IntentServiceInterface:
                      set(excluded_names)
         for group in one_of_groups:
             referenced |= set(group)
+        carried: Set[str] = set()
         langs = {l for vt in referenced
                  for l in {l for (cvt, l) in self._adapt_keyword_samples
                           if cvt == vt or cvt == self._unmunge_vocab_name(vt)}}
         if not langs:
-            LOG.debug(f"no cached adapt vocab samples for intent {name}; "
-                      f"skipping {SpecMessage.INTENT_REGISTER_KEYWORD} emit")
-            return
+            if warn:
+                LOG.debug(f"no cached adapt vocab samples for intent {name}; "
+                          f"skipping {SpecMessage.INTENT_REGISTER_KEYWORD} emit")
+            return carried
 
-        intent_name = name.split(":")[-1] if name else name
         for lang in langs:
             # A vocabulary with no cached samples cannot be described in the
             # INTENT-4 payload. Dropping it from `required` / `optional` /
@@ -544,12 +638,27 @@ class IntentServiceInterface:
                 required_names + optional_names + excluded_names +
                 [n for group in one_of_groups for n in group], lang)
             if missing:
-                LOG.warning(
-                    f"not emitting {SpecMessage.INTENT_REGISTER_KEYWORD} for "
-                    f"intent {name} (lang={lang}): no vocabulary samples for "
-                    f"{sorted(missing)}; emitting would register the intent "
-                    f"without those constraints")
+                if warn:
+                    LOG.warning(
+                        f"not emitting {SpecMessage.INTENT_REGISTER_KEYWORD} for "
+                        f"intent {name} (lang={lang}): no vocabulary samples for "
+                        f"{sorted(missing)}; emitting would register the intent "
+                        f"without those constraints")
                 continue
+            carried.add(lang)
+        return carried
+
+    def _emit_spec_keyword_intent(self, msg: Message, name: str,
+                                  intent_parser: object,
+                                  requires_context: Optional[List[ContextGate]] = None,
+                                  excludes_context: Optional[List[ContextGate]] = None):
+        required_names = [r[0] for r in intent_parser.requires]
+        optional_names = [o[0] for o in intent_parser.optional]
+        one_of_groups = [list(g) for g in intent_parser.at_least_one]
+        excluded_names = list(intent_parser.excludes)
+
+        intent_name = name.split(":")[-1] if name else name
+        for lang in self._spec_keyword_langs(name, intent_parser, warn=True):
             payload = {
                 "skill_id": self.skill_id,
                 "intent_name": intent_name,
@@ -595,9 +704,10 @@ class IntentServiceInterface:
                 break
         if slot is not None and self.registered_intents[slot] == (name, intent_parser):
             return
-        self._adapt.emit_legacy_register_intent(msg, intent_parser,
-                                                 requires_context=requires_context,
-                                                 excludes_context=excludes_context)
+        self._adapt.emit_legacy_register_intent(
+            msg, intent_parser,
+            requires_context=requires_context,
+            excludes_context=excludes_context)
         self._emit_spec_keyword_intent(msg, name, intent_parser,
                                        requires_context=requires_context,
                                        excludes_context=excludes_context)
@@ -661,7 +771,10 @@ class IntentServiceInterface:
                           slot_blacklist: Optional[Dict[str, List[str]]] = None,
                           vocabs: Optional[Dict[str, List[str]]] = None,
                           requires_context: Optional[List[ContextGate]] = None,
-                          excludes_context: Optional[List[ContextGate]] = None):
+                          excludes_context: Optional[List[ContextGate]] = None,
+                          required_keywords: Optional[List[str]] = None,
+                          required_slots: Optional[List[str]] = None):
+        required_slots = check_required_slots(required_slots)
         # INTENT-4 §6.3: skip empty and non-string entries, don't abort.
         samples = [s for s in samples or [] if isinstance(s, str) and s.strip()]
         if not samples:
@@ -695,12 +808,24 @@ class IntentServiceInterface:
             LOG.warning(f"{self.skill_id}: not registering template "
                         f"'{intent_name}' ({lang}), it has no valid samples")
             return
+        # INTENT-3 §5.3 / INTENT-4 §6.3: a required slot that no valid
+        # template of this language declares can never be extracted, so the
+        # registration is malformed. Other languages register independently.
+        available = declared_slots(samples)
+        missing = [slot for slot in required_slots if slot not in available]
+        if missing:
+            LOG.warning(f"{self.skill_id}: not registering template "
+                        f"'{intent_name}' ({lang}), no template declares "
+                        f"required slot(s) {missing}")
+            return
         name = intent_name.split(':')[-1]
         data = {'file_name': file_name,
                 "samples": samples,
                 'name': intent_name,
                 'lang': lang,
                 'blacklisted_words': blacklisted_words,
+                'required_keywords': required_keywords or [],
+                'required_slots': required_slots,
                 # kept so a skill can resolve a slot's declared type when it
                 # reads OVOS-INTENT-1 §5.6 entries off a dispatch message
                 'slot_types': slot_types}
@@ -728,7 +853,9 @@ class IntentServiceInterface:
                                                        file_name,
                                                        slot_blacklist=slot_blacklist,
                                                        requires_context=requires_context,
-                                                       excludes_context=excludes_context)
+                                                       excludes_context=excludes_context,
+                                                       required_keywords=required_keywords,
+                                                       required_slots=required_slots)
         self.bus.emit(msg.forward(SpecMessage.INTENT_REGISTER_TEMPLATE,
                                   {"skill_id": self.skill_id,
                                    "intent_name": self._clean_padatious_name(intent_name),
@@ -736,6 +863,8 @@ class IntentServiceInterface:
                                    "samples": samples,
                                    "blacklist": blacklisted_words or [],
                                    "slot_blacklist": slot_blacklist or {},
+                                   "required_keywords": required_keywords or [],
+                                   "required_slots": required_slots,
                                    # OVOS-CONTEXT-1 §6/§6.1 gating
                                    # declarations, riding as unknown-field
                                    # extensions per INTENT-4 §5.3
@@ -853,14 +982,18 @@ class IntentServiceInterface:
         return self._adapt.register_adapt_intent(name, intent_parser)
 
     def _set_context(self, context: str, word: str, origin: str,
-                      original_key: Optional[str] = None):
+                      original_key: Optional[str] = None,
+                      turns_remaining: Optional[int] = None,
+                      expires_at: Optional[float] = None):
         """Non-warning implementation shared by the deprecated public facade
         (`set_context`) and OVOSSkill's own supported `set_context`/
         `remove_context` API (ovos_workshop/skills/ovos.py), which delegates
         here so the SUPPORTED base-class path does not itself trigger the
         facade's external-caller deprecation warning."""
         return self._adapt.set_context(context, word, origin,
-                                        original_key=original_key)
+                                        original_key=original_key,
+                                        turns_remaining=turns_remaining,
+                                        expires_at=expires_at)
 
     def set_context(self, context: str, word: str, origin: str,
                      original_key: Optional[str] = None):

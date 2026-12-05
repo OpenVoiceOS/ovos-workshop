@@ -12,7 +12,6 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 import abc
-import operator
 from typing import Callable, Optional, List
 
 from ovos_bus_client.message import Message, dig_for_message
@@ -29,8 +28,8 @@ class FallbackSkill(OVOSSkill, metaclass=abc.ABCMeta):
     """
     Fallbacks come into play when no skill matches an Adapt or closely with
     a Padatious intent.  All Fallback skills work together to give them a
-    view of the user's utterance.  Fallback handlers are called in an order
-    determined the priority provided when the handler is registered.
+    view of the user's utterance.  A skill has one fallback handler, and the
+    handlers of the skills are called in the order of their priority.
 
     ========   ===========================================================
     Priority   Purpose
@@ -50,30 +49,15 @@ class FallbackSkill(OVOSSkill, metaclass=abc.ABCMeta):
     fallback_config = Configuration().get("skills", {}).get("fallbacks", {})
 
     def __init__(self, bus=None, skill_id="", **kwargs):
-        """
-        Initializes the FallbackSkill instance and its fallback handler registry.
-        
-        Args:
-            bus: Optional messagebus instance for event communication.
-            skill_id: Unique identifier for the skill.
-            **kwargs: Additional keyword arguments passed to the superclass.
-        """
-        self._fallback_handlers = []
+        self._fallback_handler: Optional[Callable] = None
+        self._fallback_priority = 101
         super().__init__(bus=bus, skill_id=skill_id, **kwargs)
 
     @property
     def priority(self) -> int:
-        """
-        Returns the minimum priority value for this skill's fallback handlers.
-        
-        Priority is determined by, in order: a configured override for this skill, the lowest priority among registered fallback handlers, or the default value of 101 if no handlers are present.
-        """
+        """The configured override for this skill, or the priority of its handler."""
         priority_overrides = self.fallback_config.get("fallback_priorities", {})
-        if self.skill_id in priority_overrides:
-            return priority_overrides.get(self.skill_id)
-        if len(self._fallback_handlers):
-            return min([p[0] for p in self._fallback_handlers])
-        return 101
+        return priority_overrides.get(self.skill_id, self._fallback_priority)
 
     @abc.abstractmethod
     def can_answer(self, message: Message) -> bool:
@@ -125,51 +109,51 @@ class FallbackSkill(OVOSSkill, metaclass=abc.ABCMeta):
                     callback=_on_timeout, check_skill_id=True)
     def _handle_fallback_request(self, message: Message):
         """
-        Handle a fallback request, calling any registered handlers in priority
-        order until one is successful. emits a response indicating whether the
-        request was handled.
+        Call the fallback handler and emit a response that says whether it
+        handled the request.
         @param message: `ovos.skills.fallback.<skill_id>.request` message
         """
         # indicate fallback handling start
         self.bus.emit(message.forward(
             f"ovos.skills.fallback.{self.skill_id}.start"))
 
-        handler_name = None
-
-        # each skill can register multiple handlers with different priorities
-        sorted_handlers = sorted(self._fallback_handlers,
-                                 key=operator.itemgetter(0))
-        for prio, handler in sorted_handlers:
+        handler = self._fallback_handler
+        handler_name = get_handler_name(handler) if handler else None
+        status = False
+        error = None
+        if handler:
             try:
-                handler_name = get_handler_name(handler)
-                # call handler, conditionally activating the skill
-                status = handler(message)
-                if status:
-                    # indicate completion
-                    break
+                status = handler(message) or False
             except AbortEvent:
                 LOG.debug(f"fallback handler '{handler_name}' killed because it timed out!")
-            except Exception:
+            except Exception as exc:
                 LOG.exception('Exception in fallback.')
-        else:
-            status = False
+                error = repr(exc)
 
+        data = {"result": status, "fallback_handler": handler_name}
+        if error:
+            data["error"] = error
         self.bus.emit(message.forward(
-            f"ovos.skills.fallback.{self.skill_id}.response",
-            data={"result": status, "fallback_handler": handler_name}))
+            f"ovos.skills.fallback.{self.skill_id}.response", data=data))
         # PIPELINE-1 §9.5: the core emits `ovos.utterance.handled` for a
         # fallback match itself; the skill must not also emit it.
 
     def register_fallback(self, handler: Callable, priority: int) -> None:
         """
-        Register a fallback handler and add a messagebus handler to call it on
-        any fallback request.
+        Register the fallback handler of the skill. A skill has one fallback
+        handler: a second registration is refused and the first stays.
         @param handler: Fallback handler
-        @param priority: priority of the registered handler
+        @param priority: priority of the handler
         """
+        if self._fallback_handler:
+            LOG.error(f"{self.skill_id} has the fallback handler "
+                      f"'{get_handler_name(self._fallback_handler)}'; ignoring "
+                      f"'{get_handler_name(handler)}': a skill has one fallback handler")
+            return
         LOG.info(f"registering fallback handler -> "
                  f"ovos.skills.fallback.{self.skill_id}")
-        self._fallback_handlers.append((priority, handler))
+        self._fallback_handler = handler
+        self._fallback_priority = priority
         self.bus.on(f"ovos.skills.fallback.{self.skill_id}", handler)
         # register with fallback service
         self.bus.emit(Message("ovos.skills.fallback.register",
@@ -178,44 +162,41 @@ class FallbackSkill(OVOSSkill, metaclass=abc.ABCMeta):
 
     def remove_fallback(self, handler_to_del: Optional[callable] = None) -> bool:
         """
-        Remove fallback registration / fallback handler.
-        @param handler_to_del: registered callback handler (or wrapped handler)
-        @return: True if at least one handler was removed, otherwise False
+        Remove the fallback handler and its registration.
+        @param handler_to_del: the registered handler, or None for whichever is registered
+        @return: True if the handler was removed, otherwise False
         """
-        found_handler = False
-        for i in reversed(range(len(self._fallback_handlers))):
-            _, handler = self._fallback_handlers[i]
-            if handler_to_del is None or handler == handler_to_del:
-                found_handler = True
-                del self._fallback_handlers[i]
-
-        if not found_handler:
+        handler = self._fallback_handler
+        if not handler or handler_to_del not in (None, handler):
             LOG.warning('No fallback matching {}'.format(handler_to_del))
-        if len(self._fallback_handlers) == 0:
-            self.bus.emit(Message("ovos.skills.fallback.deregister",
-                                  {"skill_id": self.skill_id}))
-        return found_handler
+            return False
+        self._fallback_handler = None
+        self._fallback_priority = 101
+        self.bus.emit(Message("ovos.skills.fallback.deregister",
+                              {"skill_id": self.skill_id}))
+        return True
 
     def default_shutdown(self):
         """
         Remove all registered handlers and perform skill shutdown.
         """
-        self.bus.emit(Message("ovos.skills.fallback.deregister",
-                              {"skill_id": self.skill_id}))
-        self.bus.remove_all_listeners(f"ovos.skills.fallback.{self.skill_id}")
+        # A skill that never finished init has no bound bus; `self.bus`
+        # raises for that expected case after logging a full stack trace.
+        if self._bus:
+            self.bus.emit(Message("ovos.skills.fallback.deregister",
+                                  {"skill_id": self.skill_id}))
+            self.bus.remove_all_listeners(f"ovos.skills.fallback.{self.skill_id}")
         super().default_shutdown()
 
     def _register_decorated(self):
         """
-        Register all decorated fallback handlers.
-
-        Looks for all functions that have been marked by a decorator
-        and read the fallback priority from them. The handlers aren't the
-        only decorators used. Skip properties as calling getattr on them
-        executes the code which may have unintended side effects.
+        Register the decorated fallback handler. With more than one, the
+        lowest priority value wins and register_fallback refuses the rest.
+        Skip properties as calling getattr on them executes the code which
+        may have unintended side effects.
         """
         super()._register_decorated()
-        for attr_name in get_non_properties(self):
-            method = getattr(self, attr_name)
-            if hasattr(method, 'fallback_priority'):
-                self.register_fallback(method, method.fallback_priority)
+        methods = (getattr(self, name) for name in get_non_properties(self))
+        decorated = [m for m in methods if hasattr(m, 'fallback_priority')]
+        for method in sorted(decorated, key=lambda m: (m.fallback_priority, m.__name__)):
+            self.register_fallback(method, method.fallback_priority)

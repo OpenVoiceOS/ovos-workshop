@@ -20,12 +20,13 @@ import unittest
 from logging import Logger
 from threading import Event, Thread
 from time import time
-from unittest.mock import ANY, Mock
+from unittest.mock import ANY, Mock, patch
 from os.path import join, dirname, isdir
 from ovos_workshop.skills.ovos import OVOSSkill
 
 from ovos_utils.fakebus import FakeBus
 from ovos_bus_client.message import Message
+from ovos_bus_client.session import Session, SessionManager
 
 
 class TestOVOSSkill(unittest.TestCase):
@@ -431,9 +432,10 @@ class TestOVOSSkill(unittest.TestCase):
 
         skill.intent_service.register_template.assert_called_once_with(
             f"{skill.skill_id}:time", ["what time is it"], "en-US",
-            blacklisted_words=[], slot_blacklist={}, vocabs=ANY,
+            blacklisted_words=[], slot_blacklist={}, required_keywords=[], vocabs=ANY,
             requires_context=["confirming_time"],
-            excludes_context=[{"key": "active_room", "scope": "shared"}])
+            excludes_context=[{"key": "active_room", "scope": "shared"}],
+            required_slots=[])
 
     def test_find_resource(self):
         # TODO
@@ -582,8 +584,8 @@ class TestOVOSSkill(unittest.TestCase):
         skill.register_intent_file("time.intent", Mock(__name__="test"))
         skill.intent_service.register_template.assert_called_once_with(
             f"{skill.skill_id}:time", en_samples, "en-US",
-            blacklisted_words=[], slot_blacklist={}, vocabs=ANY,
-            requires_context=None, excludes_context=None)
+            blacklisted_words=[], slot_blacklist={}, required_keywords=[], vocabs=ANY,
+            requires_context=None, excludes_context=None, required_slots=[])
 
         # With secondary language
         skill.intent_service.register_template.reset_mock()
@@ -593,12 +595,12 @@ class TestOVOSSkill(unittest.TestCase):
             skill.intent_service.register_template.call_count, 2)
         skill.intent_service.register_template.assert_any_call(
             f"{skill.skill_id}:time", en_samples, "en-US",
-            blacklisted_words=[], slot_blacklist={}, vocabs=ANY,
-            requires_context=None, excludes_context=None)
+            blacklisted_words=[], slot_blacklist={}, required_keywords=[], vocabs=ANY,
+            requires_context=None, excludes_context=None, required_slots=[])
         skill.intent_service.register_template.assert_any_call(
             f"{skill.skill_id}:time", uk_samples, "uk-UA",
-            blacklisted_words=[], slot_blacklist={}, vocabs=ANY,
-            requires_context=None, excludes_context=None)
+            blacklisted_words=[], slot_blacklist={}, required_keywords=[], vocabs=ANY,
+            requires_context=None, excludes_context=None, required_slots=[])
 
     def test_register_intent_file_with_context_gating(self):
         skill = OVOSSkill(bus=self.bus, skill_id=self.skill_id)
@@ -614,9 +616,10 @@ class TestOVOSSkill(unittest.TestCase):
             excludes_context=[{"key": "active_room", "scope": "shared"}])
         skill.intent_service.register_template.assert_called_once_with(
             f"{skill.skill_id}:time", en_samples, "en-US",
-            blacklisted_words=[], slot_blacklist={}, vocabs=ANY,
+            blacklisted_words=[], slot_blacklist={}, required_keywords=[], vocabs=ANY,
             requires_context=["confirming_time"],
-            excludes_context=[{"key": "active_room", "scope": "shared"}])
+            excludes_context=[{"key": "active_room", "scope": "shared"}],
+            required_slots=[])
 
     def test_register_intent_file_binds_the_canonical_event_only(self):
         # OVOS-MSG-1 §2.1.1: the dispatch topic is `<skill_id>:<intent_name>`.
@@ -1066,10 +1069,11 @@ class TestOVOSSkill(unittest.TestCase):
             "skill_id (skill.a) instead of the true caller (skill.b)")
 
     def test_handle_set_cross_context(self):
-        """Round 2 (C1b) regression: each RECEIVING skill's
-        handle_set_cross_context must resolve the mirrored key under ITS
-        OWN skill_id, not the originating broadcaster's - the broadcast
-        message's context.skill_id is stamped by the ORIGINATOR."""
+        """CONTEXT-1 §5.0: a Message that announces a context change must
+        not cause a `session.intent_context` write in the receiver. The
+        listener emits the adapt-engine `add_context` compat message and
+        nothing else, so it carries no resolved `key` and leaves the
+        session's intent_context untouched."""
         bus = FakeBus()
         skill_b = OVOSSkill(bus=bus, skill_id="skill.b")
 
@@ -1082,33 +1086,170 @@ class TestOVOSSkill(unittest.TestCase):
 
         bus.on("add_context", handler)
 
+        session = Session("test_handle_set_cross_context")
         # broadcast as emitted by the originating skill (skill.a)
         broadcast = Message("mycroft.skill.set_cross_context",
                             {"context": "kitchen", "word": "kitchen",
                              "origin": "skill.a"},
-                            {"skill_id": "skill.a"})
+                            {"skill_id": "skill.a",
+                             "session": session.serialize()})
         skill_b.handle_set_cross_context(broadcast)
         self.assertTrue(received.wait(2))
 
         self.assertEqual(len(payloads), 1)
         emitted = payloads[0]
-        self.assertEqual(emitted.data["key"], "kitchen")
-        self.assertEqual(
-            emitted.context.get("skill_id"), "skill.b",
-            "cross-context receiver mirrored the resolved key under the "
-            "ORIGINATING skill's id instead of its own")
+        self.assertEqual(emitted.data["context"], "skill_bkitchen")
+        self.assertNotIn(
+            "key", emitted.data,
+            "the broadcast-driven path asked core to mirror a resolved "
+            "private key, which is a second writer of intent_context")
+        try:
+            live = SessionManager.get(broadcast)
+            self.assertEqual(
+                dict(live.intent_context or {}), {},
+                "the legacy broadcast wrote session.intent_context in the "
+                "receiving skill (CONTEXT-1 §5.0)")
+        finally:
+            SessionManager.sessions.pop(session.session_id, None)
 
     def test_handle_remove_cross_context(self):
-        # TODO
-        pass
+        """The mirror of the above: the removal broadcast touches the
+        adapt-engine field only."""
+        bus = FakeBus()
+        skill_b = OVOSSkill(bus=bus, skill_id="skill.b")
 
-    def test_set_cross_skill_contest(self):
-        # TODO
-        pass
+        received = Event()
+        payloads = []
+
+        def handler(message):
+            payloads.append(message)
+            received.set()
+
+        bus.on("remove_context", handler)
+
+        session = Session("test_handle_remove_cross_context")
+        session.intent_context = {"kitchen": {"value": "kitchen"}}
+        broadcast = Message("mycroft.skill.remove_cross_context",
+                            {"context": "kitchen"},
+                            {"skill_id": "skill.a",
+                             "session": session.serialize()})
+        skill_b.handle_remove_cross_context(broadcast)
+        self.assertTrue(received.wait(2))
+
+        self.assertEqual(len(payloads), 1)
+        self.assertEqual(payloads[0].data["context"], "skill_bkitchen")
+        self.assertNotIn("key", payloads[0].data)
+        try:
+            live = SessionManager.get(broadcast)
+            # the shared entry the originator wrote is untouched here: the
+            # originator's own `remove_cross_skill_context` removed it on
+            # the session, and a receiver must not remove it again.
+            self.assertEqual(dict(live.intent_context or {}),
+                             {"kitchen": {"value": "kitchen"}})
+        finally:
+            SessionManager.sessions.pop(session.session_id, None)
+
+    def test_set_context_turns_remaining_lands_on_session(self):
+        """OVOS-CONTEXT-1 §1.2's one-turn confirmation gate
+        (`{"value": ..., "turns_remaining": 1}`) must be reachable from the
+        skill API."""
+        bus = FakeBus()
+        skill = OVOSSkill(bus=bus, skill_id=self.skill_id)
+
+        session = Session("test_set_context_turns_remaining")
+        msg = Message("some.intent", {}, {"session": session.serialize()})
+
+        def dispatch(message):
+            skill.set_context("confirming_milk", turns_remaining=1)
+
+        dispatch(msg)
+
+        try:
+            live = SessionManager.get(msg)
+            entry = live.intent_context[f"{skill.skill_id}:confirming_milk"]
+            self.assertEqual(entry["turns_remaining"], 1)
+        finally:
+            # `default_shutdown()` is idempotent (guarded by
+            # `_shutdown_done`) - calling it now means the `__del__` that
+            # runs whenever GC eventually drops `skill` is a no-op, instead
+            # of an unbounded-delay call into whatever mock/patch another
+            # test has active on `OVOSSkill.default_shutdown` at the time.
+            skill.default_shutdown()
+
+    def test_set_cross_skill_context_no_bus_mutation(self):
+        """OVOS-CONTEXT-1 §5.0: there is no bus topic whose purpose is to
+        mutate context - `set_cross_skill_context` must write the shared
+        entry directly into the session, not rely on a Message to do it."""
+        bus = FakeBus()
+        skill = OVOSSkill(bus=bus, skill_id="skill.a")
+
+        session = Session("test_set_cross_skill_context_no_bus")
+        msg = Message("some.intent", {}, {"session": session.serialize()})
+
+        received = []
+        bus.on("mycroft.skill.set_cross_context", lambda m: received.append(m))
+
+        def dispatch(message):
+            skill.set_cross_skill_context("person", "Bob", turns_remaining=3)
+
+        dispatch(msg)
+
+        try:
+            # the mutation already landed on the session, synchronously,
+            # independent of whatever legacy compat message rides the bus
+            live = SessionManager.get(msg)
+            self.assertIn("person", live.intent_context)
+            entry = live.intent_context["person"]
+            self.assertEqual(entry["value"], "Bob")
+            self.assertEqual(entry["turns_remaining"], 3)
+        finally:
+            # see test_set_context_turns_remaining_lands_on_session
+            skill.default_shutdown()
+
+    def test_set_cross_skill_context_invalid_word_leaves_session_unchanged(self):
+        """A non-string `word` must raise before the session write, not
+        after it. Writing first and validating later (in the legacy
+        `handle_set_cross_context` listener) would leave a bad entry in
+        the shared session even though the call raised."""
+        bus = FakeBus()
+        skill = OVOSSkill(bus=bus, skill_id="skill.a")
+
+        session = Session("test_set_cross_skill_context_invalid_word")
+        msg = Message("some.intent", {}, {"session": session.serialize()})
+
+        def dispatch(message):
+            with self.assertRaises(ValueError):
+                skill.set_cross_skill_context("thing", None)
+
+        dispatch(msg)
+
+        try:
+            live = SessionManager.get(msg)
+            self.assertNotIn("thing", live.intent_context)
+        finally:
+            skill.default_shutdown()
 
     def test_remove_cross_skill_context(self):
-        # TODO
-        pass
+        """Symmetric with set_cross_skill_context: removal also lands on
+        the shared session entry, not only on the legacy broadcast."""
+        bus = FakeBus()
+        skill = OVOSSkill(bus=bus, skill_id="skill.a")
+
+        session = Session("test_remove_cross_skill_context")
+        session.set_intent_context("person", "Bob", scope="shared")
+        msg = Message("some.intent", {}, {"session": session.serialize()})
+
+        def dispatch(message):
+            skill.remove_cross_skill_context("person")
+
+        dispatch(msg)
+
+        try:
+            live = SessionManager.get(msg)
+            self.assertIsNone(live.intent_context["person"])
+        finally:
+            # see test_set_context_turns_remaining_lands_on_session
+            skill.default_shutdown()
 
     def test_register_vocabulary(self):
         # TODO
@@ -1334,6 +1475,70 @@ class TestOVOSSkill(unittest.TestCase):
         test_skill.settings.store.assert_called_once()
         test_skill.gui.shutdown.assert_called_once()
         test_skill.event_scheduler.shutdown.assert_called_once()
+
+    def test_del_on_half_built_skill_logs_without_masking(self):
+        """
+        A skill whose __init__ raised before calling `super().__init__()`
+        has no `skill_id` attribute. `__del__` must still log the real
+        teardown failure (`_shutdown_lock` is missing too) instead of
+        raising a second, unrelated AttributeError for `skill_id`.
+        """
+        class HalfBuilt(OVOSSkill):
+            def __init__(self):
+                raise RuntimeError("init failed before super().__init__()")
+
+        skill = object.__new__(HalfBuilt)
+        self.assertFalse(hasattr(skill, 'skill_id'))
+
+        with patch("ovos_workshop.skills.ovos.LOG") as mock_log:
+            skill.__del__()
+
+        messages = [str(call.args[0]) for call in mock_log.error.call_args_list]
+        self.assertEqual(len(messages), 1, messages)
+        self.assertTrue(messages[0].startswith(
+            "Default shutdown for skill 'HalfBuilt' encountered an error: "),
+            messages[0])
+        self.assertIn("_shutdown_lock", messages[0])
+
+    def test_del_on_uninitialized_skill_logs_no_error(self):
+        """
+        A skill built without `bus`/`skill_id` kwargs never runs `_startup`,
+        so `_bus` and `_settings` stay unset. GC still calls `__del__` ->
+        `default_shutdown()` on it. That must not touch the `bus` or
+        `settings` properties, which log a full stack trace at ERROR level
+        for this exact case (and `bus` then raises) before `__del__`'s own
+        except handler logs a second ERROR for the escaped exception.
+        """
+        # Before `_startup` runs, `self.log` is the shared `LOG` class, and
+        # `LOG.error`/`LOG.warning` build a fresh dynamically-named logger
+        # per call site (`LOG._get_real_logger`), so no single named logger
+        # can be attached to ahead of time. Patch the classmethods directly
+        # instead of trying to capture their output.
+        from ovos_workshop.skills.ovos import LOG as ovos_log
+
+        test_skill = OVOSSkill()  # no bus, no skill_id: _startup never ran
+
+        with patch.object(ovos_log, "error") as mock_error, \
+                patch.object(ovos_log, "exception") as mock_exception:
+            test_skill.__del__()
+
+        mock_error.assert_not_called()
+        mock_exception.assert_not_called()
+
+    def test_default_shutdown_with_falsy_bus_does_not_raise(self):
+        """
+        `_bus` can be a non-None object that is falsy; the `bus` property
+        rejects it, so `default_shutdown` must test truthiness as well.
+        """
+        class _FalsyBus:
+            def __bool__(self):
+                return False
+
+        test_skill = OVOSSkill(bus=_FalsyBus(), skill_id="falsy.bus.skill")
+        self.assertIsNotNone(test_skill._bus)
+        self.assertFalse(test_skill._bus)
+
+        test_skill.default_shutdown()
 
     def test_schedule_event(self):
         # TODO
