@@ -36,6 +36,14 @@ class TestSettings2Meta(unittest.TestCase):
         self.assertEqual(bool_field["type"], "checkbox")
         self.assertEqual(bool_field["value"], "true")
 
+    def test_bool_field_is_not_also_a_number(self) -> None:
+        """A bool is a checkbox only; bool is an int subclass but gets no number field."""
+        from ovos_workshop.settings import settings2meta
+        meta = settings2meta({"a": True, "n": 3})
+        fields = meta["skillMetadata"]["sections"][0]["fields"]
+        self.assertEqual([(f["name"], f["type"], f["value"]) for f in fields],
+                         [("a", "checkbox", "true"), ("n", "number", "3")])
+
     def test_str_field_type(self) -> None:
         """String values generate 'text' fields."""
         from ovos_workshop.settings import settings2meta

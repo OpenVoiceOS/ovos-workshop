@@ -31,7 +31,7 @@ class ConversationalSkill(OVOSSkill):
          (-1 for infinite)
         """
         if duration_minutes is None:
-            duration_minutes = Configuration().get("converse", {}).get("timeout", 300) / 60  # convert to minutes
+            duration_minutes = Configuration().get("skills", {}).get("converse", {}).get("timeout", 300) / 60  # convert to minutes
 
         msg = dig_for_message() or Message("")
         if "skill_id" not in msg.context:

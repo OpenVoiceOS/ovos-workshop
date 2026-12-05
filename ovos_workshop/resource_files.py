@@ -339,6 +339,8 @@ class ResourceType:
         self.language = language
         self.base_directory = None
         self.user_directory = None
+        # nearest language directory of each user root, highest precedence first
+        self.user_directories: List[Path] = []
         self.workshop_directory = None
 
     def locate_workshop_directory(self):
@@ -357,9 +359,26 @@ class ResourceType:
                                        resource_subdirectory)
 
     def locate_user_directory(self, skill_id):
+        """Set user_directory to the user's directory for this language.
+
+        OVOS-INTENT-2 §2.1 overrides are per language:
+        <skill_id>/locale/<lang>/, and <skill_id>/<lang>/ as documented to users.
+        """
         skill_directory = Path(get_xdg_data_save_path(), "resources", skill_id)
-        if skill_directory.exists():
-            self.user_directory = skill_directory
+        if not self.language:
+            if skill_directory.exists():
+                self.user_directory = skill_directory
+                self.user_directories = [skill_directory]
+            return
+        base_dirs = [skill_directory / "locale"]
+        resource_subdirectory = self._get_resource_subdirectory()
+        if resource_subdirectory:
+            base_dirs.append(skill_directory / resource_subdirectory)
+        base_dirs.append(skill_directory)
+        for base in base_dirs:
+            self.user_directories += match_lang_directories(self.language, [base])[:1]
+        if self.user_directories:
+            self.user_directory = self.user_directories[0]
 
     def _locate_base_no_lang(self, skill_directory, resource_subdirectory):
         possible_directories = (
@@ -483,10 +502,12 @@ class ResourceFile:
         # usually these resources are overrides to
         # customize dialogs or provide additional languages
         if self.resource_type.user_directory:
-            walk_directory = str(self.resource_type.user_directory)
-            for directory, _, file_names in walk(walk_directory):
-                if file_name in file_names:
-                    file_path = Path(directory, file_name)
+            for user_dir in self.resource_type.user_directories:
+                for directory, _, file_names in walk(str(user_dir)):
+                    if file_name in file_names:
+                        file_path = Path(directory, file_name)
+                if file_path is not None:
+                    break
 
         # check the skill resources (package data: indexed once per
         # directory instead of walked once per resource file)
@@ -858,22 +879,25 @@ class SkillResources:
         #  Mustache-style renderer keyed by loaded template name — a behavior
         #  change, not a mechanical swap. Left unmigrated to avoid altering
         #  dialog-rendering behavior; migrate deliberately in a follow-up.
-        # A user override wins over the skill's own dialog, the same way it
-        # does for every other resource type. The renderer needs a directory
-        # rather than a single file, so the override directory is searched for
-        # a language subdirectory here instead of going through ResourceFile.
-        user_dir = self.types.dialog.user_directory
-        base_dirs = match_lang_directories(self.language,
-                                           [user_dir] if user_dir else [])
-        base_dirs += locate_lang_directories(self.language,
-                                             self.skill_directory,
-                                             "dialog")
-        for directory in base_dirs:
+        renderer = None
+        for directory in locate_lang_directories(self.language,
+                                                 self.skill_directory,
+                                                 "dialog"):
             if directory.exists():
-                dialog_dir = str(directory)
-                self._dialog_renderer = load_dialogs(dialog_dir)
-                return
-        LOG.debug(f'No dialog loaded for {self.language}')
+                renderer = load_dialogs(str(directory))
+                break
+        # A user dialog replaces the skill's dialog of the same name only
+        # (OVOS-INTENT-2 §2.1, whole-file granularity).
+        for user_dir in reversed(self.types.dialog.user_directories):
+            user_renderer = load_dialogs(str(user_dir))
+            if renderer is None:
+                renderer = user_renderer
+            else:
+                renderer.templates.update(user_renderer.templates)
+        if renderer is None:
+            LOG.debug(f'No dialog loaded for {self.language}')
+        else:
+            self._dialog_renderer = renderer
 
     def _define_resource_types(self) -> SkillResourceTypes:
         """
@@ -990,7 +1014,7 @@ class SkillResources:
         """Read every .voc in the vocabulary tree; when `signature` is given,
         append the identity of each directory walked and each file read."""
         vocabularies: Dict[str, List[str]] = {}
-        for base in (vocab_type.user_directory,
+        for base in (*vocab_type.user_directories,
                      vocab_type.base_directory,
                      vocab_type.workshop_directory):
             if not base:

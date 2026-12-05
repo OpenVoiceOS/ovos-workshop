@@ -177,7 +177,7 @@ class UniversalSkill(OVOSSkill):
                     _do_tx(message.data[key])
 
         # special case
-        if self.translate_tags:
+        if self.translate_tags and "__tags__" in message.data:
             translation_data["original"]["__tags__"] = message.data["__tags__"]
             for idx, token in enumerate(message.data["__tags__"]):
                 message.data["__tags__"][idx] = \
@@ -225,7 +225,7 @@ class UniversalSkill(OVOSSkill):
 
         return universal_intent_handler
 
-    def register_intent(self, intent_parser, handler):
+    def register_intent(self, intent_parser, handler, *args, **kwargs):
         """
         Register an intent with a universal intent handler.
 
@@ -244,10 +244,11 @@ class UniversalSkill(OVOSSkill):
         See Also:
         - `create_universal_handler` method for creating universal intent handlers.
         """
-        handler = self.create_universal_handler(handler)
-        super().register_intent(intent_parser, handler)
+        if not isinstance(intent_parser, str):  # a .intent name is wrapped by register_intent_file
+            handler = self.create_universal_handler(handler)
+        super().register_intent(intent_parser, handler, *args, **kwargs)
 
-    def register_intent_file(self, intent_file, handler):
+    def register_intent_file(self, intent_file, handler, *args, **kwargs):
         """
          Register intents from a file with a universal intent handler.
 
@@ -267,7 +268,7 @@ class UniversalSkill(OVOSSkill):
          - `create_universal_handler` method for creating universal intent handlers.
          """
         handler = self.create_universal_handler(handler)
-        super().register_intent_file(intent_file, handler)
+        super().register_intent_file(intent_file, handler, *args, **kwargs)
 
     def speak(self, utterance: str, *args, **kwargs):
         """
