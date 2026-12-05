@@ -11,7 +11,6 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
-import csv
 import os
 import warnings
 from inspect import signature
@@ -20,6 +19,7 @@ from typing import List, Callable, Optional, Dict
 
 from ovos_bus_client import Message
 from ovos_config.locations import get_xdg_cache_save_path
+from ovos_spec_tools import standardize_lang
 from ovos_utils import camel_case_split
 from ovos_utils.log import LOG, log_deprecation
 from ovos_workshop.skills.ovos import OVOSSkill
@@ -290,18 +290,17 @@ class OVOSCommonPlaybackSkill(OVOSSkill):
             csv_path (str): Path to the CSV file containing entity definitions.
             lang (str, optional): Language code for the entities. If not specified, entities are registered for all supported languages.
         """
-        with open(csv_path, newline="") as f:
-            reader = csv.reader(f)
-            next(reader, None)  # header
-            for row in reader:
-                if not "".join(row).strip():
+        with open(csv_path) as f:
+            lines = f.read().split("\n")[1:]
+            for n, l in enumerate(lines, start=2):
+                if not l.strip():
                     continue
-                if len(row) < 2:
-                    LOG.warning(f"skipping malformed OCP keyword line "
-                                f"{reader.line_num} in {csv_path}: {row}")
+                if "," not in l:
+                    LOG.warning(f"skipping malformed OCP keyword line {n} "
+                                f"in {csv_path}: {l!r}")
                     continue
-                # the exporter writes commas in a value unquoted
-                self._register_ocp_ner(row[0], [",".join(row[1:])], lang)
+                label, value = l.split(",", 1)
+                self._register_ocp_ner(label, [value], lang)
 
     def export_ocp_keywords_csv(self, csv_path: str = None, lang: str = None,
                                 label: str = None):
@@ -324,16 +323,12 @@ class OVOSCommonPlaybackSkill(OVOSSkill):
             raise RuntimeError(f"no entities registered for lang: {lang}")
 
         csv_path = csv_path or f"{self.ocp_cache_dir}/{self.skill_id}_{lang}.csv"
-        with open(csv_path, "w", newline="") as f:
+        with open(csv_path, "w") as f:
             f.write("label,sample")
             for ent, samples in self._ocp_ents.items():
                 if label is not None and label != ent:
                     continue
                 for s in set(samples):
-                    # commas stay unquoted, readers split on the first comma;
-                    # only values the csv reader would misread are quoted
-                    if s.startswith('"') or "\n" in s or "\r" in s:
-                        s = '"' + s.replace('"', '""') + '"'
                     f.write(f"\n{ent},{s}")
         LOG.info(f"{self.skill_id} OCP {lang} entities exported to {csv_path}")
         return csv_path
@@ -388,18 +383,23 @@ class OVOSCommonPlaybackSkill(OVOSSkill):
             label (str): The label of the keyword to deregister.
             langs (List[str], optional): Languages to deregister the keyword for. Defaults to the skill's native languages.
         """
-        for l in langs or self.native_langs:
-            lang_ents = self._ocp_lang_ents.get(l, {})
+        targets = {standardize_lang(l) for l in langs or self.native_langs}
+        for l in [k for k in self._ocp_lang_ents if standardize_lang(k) in targets]:
+            lang_ents = self._ocp_lang_ents[l]
             if label not in lang_ents:
                 continue
             del lang_ents[label]
             if l in self.ocp_matchers:
-                # AhocorasickNER cannot remove a word, so rebuild the matcher
+                # AhocorasickNER cannot remove a word: build a new matcher
+                # and swap it in whole, so a concurrent tag() never sees a
+                # half-built one
                 if lang_ents:
-                    self.ocp_matchers[l] = AhocorasickNER()
+                    matcher = AhocorasickNER()
                     for ent, samples in lang_ents.items():
                         for value in samples:
-                            self.ocp_matchers[l].add_word(ent, value)
+                            matcher.add_word(ent, value)
+                    matcher.fit()
+                    self.ocp_matchers[l] = matcher
                 else:
                     del self.ocp_matchers[l]
 

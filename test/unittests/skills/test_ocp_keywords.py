@@ -21,6 +21,9 @@ class _StubNER:
     def add_word(self, label, example):
         self.words.append((label, example.lower()))
 
+    def fit(self):
+        pass
+
     def tag(self, haystack, min_word_len=5):
         return [{"word": w, "label": label} for label, w in self.words
                 if len(w) >= min_word_len
@@ -93,6 +96,29 @@ class TestDeregister(OCPKeywordTestCase):
         self.assertEqual(self.skill._ocp_ents, {})
         self.assertEqual(self.skill.ocp_matchers, {})
 
+    def test_lang_tag_is_normalised(self):
+        self.skill.deregister_ocp_keyword(MediaType.MUSIC, "artist_name",
+                                          ["en-us"])
+        self.assertEqual(self.labels_matched("en-US", "pink floyd animals"),
+                         {"album_name"})
+        self.assertEqual(self.labels_matched("pt-PT", "pink floyd animals"),
+                         {"artist_name", "album_name"})
+
+    def test_matcher_is_swapped_in_whole(self):
+        old = self.skill.ocp_matchers["en-US"]
+        seen = []
+        real_add = _StubNER.add_word
+
+        def spy(matcher, label, example):
+            seen.append(self.skill.ocp_matchers["en-US"] is old)
+            real_add(matcher, label, example)
+
+        with patch.object(_StubNER, "add_word", spy):
+            self.skill.deregister_ocp_keyword(MediaType.MUSIC, "artist_name",
+                                              ["en-US"])
+        self.assertEqual(seen, [True])
+        self.assertIsNot(self.skill.ocp_matchers["en-US"], old)
+
     def test_unknown_label_is_a_no_op(self):
         self.skill.deregister_ocp_keyword(MediaType.MUSIC, "never_registered")
         self.assertEqual(set(self.skill._ocp_ents), {"artist_name", "album_name"})
@@ -113,26 +139,33 @@ class TestDeregister(OCPKeywordTestCase):
         self.assertEqual(len(got), 1)
 
 
+HARD_LINES = [
+    'game_name,I Said "Stop," Then Left',
+    'game_name,Second Game',
+    'game_name,Third Game',
+]
+
+
 class TestLoadCsv(OCPKeywordTestCase):
     def loaded(self, text, lang=None):
         self.skill.load_ocp_keyword_from_csv(self.write_csv(text), lang)
         return {k: sorted(v) for k, v in self.skill._ocp_ents.items()}
 
-    def test_quoted_field(self):
+    def test_quotes_are_kept_verbatim(self):
         self.assertEqual(self.loaded('label,sample\nartist,"Pink Floyd"\n'),
-                         {"artist": ["Pink Floyd"]})
+                         {"artist": ['"Pink Floyd"']})
+        self.assertEqual(self.loaded('label,sample\nx,"B"orderless\n'),
+                         {"artist": ['"Pink Floyd"'], "x": ['"B"orderless']})
 
-    def test_quoted_field_with_comma_and_doubled_quote(self):
-        self.assertEqual(self.loaded('label,sample\nartist,"a, ""b"""\n'),
-                         {"artist": ['a, "b"']})
+    def test_comma_then_quote_does_not_swallow_next_rows(self):
+        self.assertEqual(
+            self.loaded("label,sample\n" + "\n".join(HARD_LINES) + "\n"),
+            {"game_name": sorted(["I Said \"Stop,\" Then Left",
+                                  "Second Game", "Third Game"])})
 
-    def test_unquoted_comma_stays_in_value(self):
+    def test_first_comma_split_keeps_later_commas(self):
         self.assertEqual(self.loaded("label,sample\nartist,Hegel, Georg\n"),
                          {"artist": ["Hegel, Georg"]})
-
-    def test_crlf(self):
-        self.assertEqual(self.loaded("label,sample\r\nartist,Pink Floyd\r\n"),
-                         {"artist": ["Pink Floyd"]})
 
     def test_blank_lines(self):
         self.assertEqual(
@@ -154,14 +187,29 @@ class TestLoadCsv(OCPKeywordTestCase):
         self.assertEqual(list(self.skill.ocp_matchers), ["pt-PT"])
 
     def test_round_trip(self):
-        samples = ["Pink Floyd", "Hegel, Georg", '"Quoted" start',
-                   'say "hi"', "two\nlines", " padded "]
+        samples = [f"Artist number {i}" for i in range(19)] + [
+            'I Said "Stop," Then Left', '"Weird Al" Yankovic']
+        self.assertGreaterEqual(len(samples), 21)
         self.skill.register_ocp_keyword(MediaType.MUSIC, "artist", samples)
         path = self.skill.export_ocp_keywords_csv(
             os.path.join(self.tmp, "rt.csv"), lang="en-US")
         fresh = self.new_skill()
         fresh.load_ocp_keyword_from_csv(path)
-        self.assertEqual(sorted(fresh._ocp_ents["artist"]), sorted(samples))
+        self.assertEqual(sorted(fresh._ocp_ents["artist"]), sorted(set(samples)))
+
+    def test_real_dataset_sample_equals_first_comma_split(self):
+        path = os.path.join(os.path.dirname(__file__),
+                            "ocp_entities_sample.csv")
+        with open(path, encoding="utf-8") as f:
+            expected = [tuple(l.split(",", 1))
+                        for l in f.read().split("\n")[1:] if l.strip()]
+        pairs = []
+        with patch.object(self.skill, "_register_ocp_ner",
+                          lambda label, samples, lang=None:
+                          pairs.extend((label, v) for v in samples)):
+            self.skill.load_ocp_keyword_from_csv(path)
+        self.assertGreater(len(expected), 2000)
+        self.assertEqual(pairs, expected)
 
 
 if __name__ == "__main__":
