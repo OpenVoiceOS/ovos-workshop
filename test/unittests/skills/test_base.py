@@ -31,15 +31,24 @@ from ovos_bus_client.session import Session, SessionManager
 
 class TestOVOSSkill(unittest.TestCase):
     test_config_path = join(dirname(__file__), "temp_config")
-    os.environ["XDG_CONFIG_HOME"] = test_config_path
-    bus = FakeBus()
     skill_id = "test_base_skill"
-    skill = OVOSSkill(bus=bus, skill_id=skill_id)
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls._xdg_patch = patch.dict(
+            os.environ, {"XDG_CONFIG_HOME": cls.test_config_path})
+        cls._xdg_patch.start()
 
     @classmethod
     def tearDownClass(cls) -> None:
-        os.environ.pop("XDG_CONFIG_HOME")
-        shutil.rmtree(cls.test_config_path)
+        cls._xdg_patch.stop()
+        shutil.rmtree(cls.test_config_path, ignore_errors=True)
+
+    def setUp(self) -> None:
+        # a fresh skill and bus per test: tests mutate both
+        self.bus = FakeBus()
+        self.skill = OVOSSkill(bus=self.bus, skill_id=self.skill_id)
+        self.addCleanup(self.skill.default_shutdown)
 
     def test_00_skill_init(self):
         from ovos_workshop.skills.ovos import SkillGUI

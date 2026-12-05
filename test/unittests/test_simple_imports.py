@@ -12,8 +12,10 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 """Tests for trivially small modules: passive.py, layers.py, fallback_handler.py."""
+import sys
 import unittest
 import warnings
+from unittest.mock import patch
 
 
 class TestPassiveSkillImport(unittest.TestCase):
@@ -49,7 +51,10 @@ class TestSkillsLayersDeprecatedImport(unittest.TestCase):
     """Tests for ovos_workshop/skills/layers.py (deprecated re-export)."""
 
     def test_import_raises_deprecation_warning(self) -> None:
-        with warnings.catch_warnings(record=True) as caught:
+        # the warning fires on the first import only: import it afresh
+        with patch.dict(sys.modules), \
+                warnings.catch_warnings(record=True) as caught:
+            sys.modules.pop("ovos_workshop.skills.layers", None)
             warnings.simplefilter("always")
             import ovos_workshop.skills.layers  # noqa: F401
             self.assertTrue(
