@@ -197,19 +197,29 @@ class TestLoadCsv(OCPKeywordTestCase):
         fresh.load_ocp_keyword_from_csv(path)
         self.assertEqual(sorted(fresh._ocp_ents["artist"]), sorted(set(samples)))
 
-    def test_real_dataset_sample_equals_first_comma_split(self):
-        path = os.path.join(os.path.dirname(__file__),
-                            "ocp_entities_sample.csv")
-        with open(path, encoding="utf-8") as f:
-            expected = [tuple(l.split(",", 1))
-                        for l in f.read().split("\n")[1:] if l.strip()]
+    def test_hard_shapes_equal_first_comma_split(self):
+        rows = [
+            'film,Mr. Vale, "Quiet" Hours',
+            'film,"Quiet Hours", Mr. Vale',
+            'film,"Leading quote title',
+            'film,"Fully Quoted Title"',
+            'film,Unbalanced "quote here',
+            'film,One, two, three, four',
+            'film,The "Odd" Sequel',
+            'film,',
+            'film,Trailing spaces   ',
+            'film,"A","B","C"',
+            'film,Ends with a quote"',
+            'film,He said "Stop," then left',
+        ]
+        text = "label,sample\n" + "\n".join(rows) + "\n"
         pairs = []
         with patch.object(self.skill, "_register_ocp_ner",
                           lambda label, samples, lang=None:
                           pairs.extend((label, v) for v in samples)):
-            self.skill.load_ocp_keyword_from_csv(path)
-        self.assertGreater(len(expected), 2000)
-        self.assertEqual(pairs, expected)
+            self.skill.load_ocp_keyword_from_csv(self.write_csv(text))
+        self.assertEqual(len(pairs), len(rows))
+        self.assertEqual(pairs, [tuple(r.split(",", 1)) for r in rows])
 
 
 if __name__ == "__main__":
