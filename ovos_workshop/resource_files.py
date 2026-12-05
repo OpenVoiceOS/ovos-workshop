@@ -339,6 +339,8 @@ class ResourceType:
         self.language = language
         self.base_directory = None
         self.user_directory = None
+        # nearest language directory of each user root, highest precedence first
+        self.user_directories: List[Path] = []
         self.workshop_directory = None
 
     def locate_workshop_directory(self):
@@ -366,15 +368,17 @@ class ResourceType:
         if not self.language:
             if skill_directory.exists():
                 self.user_directory = skill_directory
+                self.user_directories = [skill_directory]
             return
         base_dirs = [skill_directory / "locale"]
         resource_subdirectory = self._get_resource_subdirectory()
         if resource_subdirectory:
             base_dirs.append(skill_directory / resource_subdirectory)
         base_dirs.append(skill_directory)
-        matches = match_lang_directories(self.language, base_dirs)
-        if matches:
-            self.user_directory = matches[0]
+        for base in base_dirs:
+            self.user_directories += match_lang_directories(self.language, [base])[:1]
+        if self.user_directories:
+            self.user_directory = self.user_directories[0]
 
     def _locate_base_no_lang(self, skill_directory, resource_subdirectory):
         possible_directories = (
@@ -498,10 +502,12 @@ class ResourceFile:
         # usually these resources are overrides to
         # customize dialogs or provide additional languages
         if self.resource_type.user_directory:
-            walk_directory = str(self.resource_type.user_directory)
-            for directory, _, file_names in walk(walk_directory):
-                if file_name in file_names:
-                    file_path = Path(directory, file_name)
+            for user_dir in self.resource_type.user_directories:
+                for directory, _, file_names in walk(str(user_dir)):
+                    if file_name in file_names:
+                        file_path = Path(directory, file_name)
+                if file_path is not None:
+                    break
 
         # check the skill resources (package data: indexed once per
         # directory instead of walked once per resource file)
@@ -882,8 +888,7 @@ class SkillResources:
                 break
         # A user dialog replaces the skill's dialog of the same name only
         # (OVOS-INTENT-2 §2.1, whole-file granularity).
-        user_dir = self.types.dialog.user_directory
-        if user_dir:
+        for user_dir in reversed(self.types.dialog.user_directories):
             user_renderer = load_dialogs(str(user_dir))
             if renderer is None:
                 renderer = user_renderer
@@ -1009,7 +1014,7 @@ class SkillResources:
         """Read every .voc in the vocabulary tree; when `signature` is given,
         append the identity of each directory walked and each file read."""
         vocabularies: Dict[str, List[str]] = {}
-        for base in (vocab_type.user_directory,
+        for base in (*vocab_type.user_directories,
                      vocab_type.base_directory,
                      vocab_type.workshop_directory):
             if not base:

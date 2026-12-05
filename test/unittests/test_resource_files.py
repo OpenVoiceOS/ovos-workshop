@@ -240,7 +240,7 @@ class TestSkillResources(unittest.TestCase):
         self.assertEqual(resources.dialog_renderer.render("hello"), "hello from the user")
         self.assertEqual(resources.dialog_renderer.render("other"), "other from the skill")
 
-    def test_a_user_vocab_for_another_language_keeps_the_skill_dialogs(self):
+    def test_a_user_vocab_file_keeps_the_skill_dialogs(self):
         skill_id = "test.dialog.vocab.only"
         skill_dir = self._skill_with_dialog(skill_id, "hello.dialog", "hello from the skill")
         self._user_override(skill_id, "en-us", "greet.voc", "hi")
@@ -261,6 +261,48 @@ class TestSkillResources(unittest.TestCase):
         spanish = self.SkillResources(str(skill_dir), "es-es", skill_id=skill_id)
         self.assertEqual(english.load_vocabulary_file("hello"), [["skill en-us"]])
         self.assertEqual(spanish.load_vocabulary_file("hello"), [["override es-es"]])
+
+    def _skill_with_voc(self, skill_id, name, text):
+        skill_dir = Path(self.test_data_path) / "skills" / skill_id
+        (skill_dir / "locale" / "en-us").mkdir(parents=True, exist_ok=True)
+        (skill_dir / "locale" / "en-us" / name).write_text(text, encoding="utf-8")
+        return skill_dir
+
+    def test_user_overrides_in_two_roots_both_apply(self):
+        skill_id = "test.two.roots"
+        skill_dir = self._skill_with_dialog(skill_id, "hello.dialog", "hello skill")
+        self._skill_with_dialog(skill_id, "other.dialog", "other skill")
+        self._skill_with_voc(skill_id, "hello.voc", "hello skill")
+        self._skill_with_voc(skill_id, "bye.voc", "bye skill")
+        self._user_override(skill_id, "locale/en-us", "hello.dialog", "hello user")
+        self._user_override(skill_id, "en-us", "bye.voc", "bye user")
+        self._user_override(skill_id, "en-us", "other.dialog", "other user")
+
+        r = self.SkillResources(str(skill_dir), "en-us", skill_id=skill_id)
+        self.assertEqual(r.dialog_renderer.render("hello"), "hello user")
+        self.assertEqual(r.dialog_renderer.render("other"), "other user")
+        self.assertEqual(r.load_vocabulary_file("bye"), [["bye user"]])
+        self.assertEqual(r.load_vocabulary_file("hello"), [["hello skill"]])
+
+    def test_user_vocab_in_resource_subdirectory_and_lang_root(self):
+        skill_id = "test.two.roots.vocab"
+        skill_dir = self._skill_with_voc(skill_id, "hello.voc", "hello skill")
+        self._skill_with_voc(skill_id, "bye.voc", "bye skill")
+        self._user_override(skill_id, "vocab/en-us", "hello.voc", "hello user")
+        self._user_override(skill_id, "en-us", "bye.voc", "bye user")
+
+        r = self.SkillResources(str(skill_dir), "en-us", skill_id=skill_id)
+        self.assertEqual(r.load_vocabulary_file("hello"), [["hello user"]])
+        self.assertEqual(r.load_vocabulary_file("bye"), [["bye user"]])
+
+    def test_higher_root_wins_for_the_same_file(self):
+        skill_id = "test.two.roots.same"
+        skill_dir = self._skill_with_voc(skill_id, "hello.voc", "hello skill")
+        self._user_override(skill_id, "locale/en-us", "hello.voc", "from locale")
+        self._user_override(skill_id, "en-us", "hello.voc", "from lang root")
+
+        r = self.SkillResources(str(skill_dir), "en-us", skill_id=skill_id)
+        self.assertEqual(r.load_vocabulary_file("hello"), [["from locale"]])
 
     def _skill_with_dialog(self, skill_id, file_name, text):
         skill_dir = Path(self.test_data_path) / "skills" / skill_id
