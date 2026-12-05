@@ -743,7 +743,7 @@ class IntentServiceInterface:
                         f"'{intent_name}' ({lang}), no template declares "
                         f"required slot(s) {missing}")
             return
-        name = intent_name.split(':')[-1]
+        name = self._clean_padatious_name(intent_name)
         data = {'file_name': file_name,
                 "samples": samples,
                 'name': intent_name,

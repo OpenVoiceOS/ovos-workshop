@@ -586,8 +586,9 @@ class OVOSSkill:
         languages intents are registered in.
         """
         core_lang = self.core_lang
-        return [standardize_lang(lang) for lang in self.config_core.get('secondary_langs', [])
-                if lang != core_lang]
+        langs = (standardize_lang(lang)
+                 for lang in self.config_core.get('secondary_langs', []))
+        return [lang for lang in langs if lang != core_lang]
 
     @property
     def native_langs(self) -> List[str]:
@@ -596,9 +597,8 @@ class OVOSSkill:
         and explicitly supported). This is equivalent to normalized
         secondary_langs + core_lang.
         """
-        core_lang = self.core_lang
-        valid = set([standardize_lang(lang) for lang in self.secondary_langs
-                     if lang != core_lang] + [core_lang])
+        valid = {standardize_lang(lang) for lang in self.secondary_langs}
+        valid.add(self.core_lang)
         return list(valid)
 
     @property
@@ -2809,8 +2809,8 @@ class OVOSSkill:
             voc_list = self.voc_list(voc_filename, lang)
             # From longest to shortest to replace composite terms first
             for i in sorted(voc_list, key=len, reverse=True):
-                # Substitute only whole words matching the token
-                utt = re.sub(r'\b' + i + r'\b', '', utt)
+                # Whole-word match; \b fails next to a non-word edge such as '+'
+                utt = re.sub(r'(?<!\w)' + re.escape(i) + r'(?!\w)', '', utt)
         return utt
 
     # event related skill developer facing utils

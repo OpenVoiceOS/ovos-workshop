@@ -1,5 +1,19 @@
 # Changelog
 
+## [9.10.5a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.10.5a1) (2026-12-05)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.10.4a4...9.10.5a1)
+
+**Closed issues:**
+
+- fix: secondary\_langs does not filter core\_lang when the config value is not standardized [\#764](https://github.com/OpenVoiceOS/ovos-workshop/issues/764)
+- fix: OVOSSkill.remove\_voc does not escape vocabulary entries [\#763](https://github.com/OpenVoiceOS/ovos-workshop/issues/763)
+- fix: register\_template stores the .intent suffix that get\_intent and remove\_intent strip [\#762](https://github.com/OpenVoiceOS/ovos-workshop/issues/762)
+
+**Merged pull requests:**
+
+- fix: canonical template key, literal remove\_voc, standardized secondary\_langs [\#767](https://github.com/OpenVoiceOS/ovos-workshop/pull/767) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [9.10.4a4](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.10.4a4) (2026-12-05)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.10.4a3...9.10.4a4)
@@ -342,11 +356,6 @@
 ## [9.8.5a4](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.8.5a4) (2026-09-20)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.8.5a3...9.8.5a4)
-
-**Merged pull requests:**
-
-- translate\(nl-NL\): update game\_unpause.dialog [\#652](https://github.com/OpenVoiceOS/ovos-workshop/pull/652) ([ovos-localize[bot]](https://github.com/apps/ovos-localize))
-- translate\(nl-NL\): update game\_pause.dialog [\#651](https://github.com/OpenVoiceOS/ovos-workshop/pull/651) ([ovos-localize[bot]](https://github.com/apps/ovos-localize))
 
 ## [9.8.5a3](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.8.5a3) (2026-09-19)
 
