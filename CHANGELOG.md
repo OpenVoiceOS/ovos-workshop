@@ -1,5 +1,20 @@
 # Changelog
 
+## [9.10.6a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.10.6a1) (2026-12-05)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.10.5a1...9.10.6a1)
+
+**Closed issues:**
+
+- ConversationalSkill.activate reads converse.timeout instead of skills.converse.timeout [\#749](https://github.com/OpenVoiceOS/ovos-workshop/issues/749)
+- settings2meta gives a boolean setting both a checkbox and a number field [\#747](https://github.com/OpenVoiceOS/ovos-workshop/issues/747)
+- User resource overrides replace the whole dialog set and ignore the language for vocab [\#746](https://github.com/OpenVoiceOS/ovos-workshop/issues/746)
+- UniversalSkill: decorated intents crash at load, and translate\_tags raises KeyError without \_\_tags\_\_ [\#745](https://github.com/OpenVoiceOS/ovos-workshop/issues/745)
+
+**Merged pull requests:**
+
+- fix: workshop \#745 \#746 \#747 \#749 \(UniversalSkill, user overrides, settings2meta, converse timeout\) [\#768](https://github.com/OpenVoiceOS/ovos-workshop/pull/768) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [9.10.5a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.10.5a1) (2026-12-05)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.10.4a4...9.10.5a1)
@@ -282,10 +297,6 @@
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.8.6a1...9.8.6a2)
 
-**Merged pull requests:**
-
-- translate\(kab\): update skill.error.dialog [\#660](https://github.com/OpenVoiceOS/ovos-workshop/pull/660) ([ovos-localize[bot]](https://github.com/apps/ovos-localize))
-
 ## [9.8.6a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.8.6a1) (2026-09-23)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.8.5a15...9.8.6a1)
@@ -331,7 +342,6 @@
 
 - translate\(kab\): update cant\_save\_game.dialog [\#663](https://github.com/OpenVoiceOS/ovos-workshop/pull/663) ([ovos-localize[bot]](https://github.com/apps/ovos-localize))
 - translate\(kab\): update game\_pause.dialog [\#662](https://github.com/OpenVoiceOS/ovos-workshop/pull/662) ([ovos-localize[bot]](https://github.com/apps/ovos-localize))
-- translate\(kab\): update game\_unpause.dialog [\#661](https://github.com/OpenVoiceOS/ovos-workshop/pull/661) ([ovos-localize[bot]](https://github.com/apps/ovos-localize))
 
 ## [9.8.5a9](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.8.5a9) (2026-09-20)
 
@@ -399,15 +409,15 @@
 
 ## [9.8.0a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.8.0a1) (2026-09-09)
 
-[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.7.3a1...9.8.0a1)
-
-## [9.7.3a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.7.3a1) (2026-09-08)
-
-[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.7.4a1...9.7.3a1)
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.7.4a1...9.8.0a1)
 
 ## [9.7.4a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.7.4a1) (2026-09-08)
 
-[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.7.2a1...9.7.4a1)
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.7.3a1...9.7.4a1)
+
+## [9.7.3a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.7.3a1) (2026-09-08)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.7.2a1...9.7.3a1)
 
 ## [9.7.2a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.7.2a1) (2026-09-08)
 
