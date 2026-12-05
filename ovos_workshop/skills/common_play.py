@@ -11,6 +11,7 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
+import csv
 import os
 import warnings
 from inspect import signature
@@ -289,13 +290,18 @@ class OVOSCommonPlaybackSkill(OVOSSkill):
             csv_path (str): Path to the CSV file containing entity definitions.
             lang (str, optional): Language code for the entities. If not specified, entities are registered for all supported languages.
         """
-        with open(csv_path) as f:
-            lines = f.read().split("\n")[1:]
-            for l in lines:
-                if not l.strip():
+        with open(csv_path, newline="") as f:
+            reader = csv.reader(f)
+            next(reader, None)  # header
+            for row in reader:
+                if not "".join(row).strip():
                     continue
-                label, value = l.split(",", 1)
-                self._register_ocp_ner(label, [value])
+                if len(row) < 2:
+                    LOG.warning(f"skipping malformed OCP keyword line "
+                                f"{reader.line_num} in {csv_path}: {row}")
+                    continue
+                # the exporter writes commas in a value unquoted
+                self._register_ocp_ner(row[0], [",".join(row[1:])], lang)
 
     def export_ocp_keywords_csv(self, csv_path: str = None, lang: str = None,
                                 label: str = None):
@@ -318,12 +324,16 @@ class OVOSCommonPlaybackSkill(OVOSSkill):
             raise RuntimeError(f"no entities registered for lang: {lang}")
 
         csv_path = csv_path or f"{self.ocp_cache_dir}/{self.skill_id}_{lang}.csv"
-        with open(csv_path, "w") as f:
+        with open(csv_path, "w", newline="") as f:
             f.write("label,sample")
             for ent, samples in self._ocp_ents.items():
                 if label is not None and label != ent:
                     continue
                 for s in set(samples):
+                    # commas stay unquoted, readers split on the first comma;
+                    # only values the csv reader would misread are quoted
+                    if s.startswith('"') or "\n" in s or "\r" in s:
+                        s = '"' + s.replace('"', '""') + '"'
                     f.write(f"\n{ent},{s}")
         LOG.info(f"{self.skill_id} OCP {lang} entities exported to {csv_path}")
         return csv_path

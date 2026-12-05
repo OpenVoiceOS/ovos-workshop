@@ -111,6 +111,56 @@ class TestDeregister(OCPKeywordTestCase):
         self.assertEqual(len(got), 1)
 
 
+class TestLoadCsv(OCPKeywordTestCase):
+    def loaded(self, text, lang=None):
+        self.skill.load_ocp_keyword_from_csv(self.write_csv(text), lang)
+        return {k: sorted(v) for k, v in self.skill._ocp_ents.items()}
+
+    def test_quoted_field(self):
+        self.assertEqual(self.loaded('label,sample\nartist,"Pink Floyd"\n'),
+                         {"artist": ["Pink Floyd"]})
+
+    def test_quoted_field_with_comma_and_doubled_quote(self):
+        self.assertEqual(self.loaded('label,sample\nartist,"a, ""b"""\n'),
+                         {"artist": ['a, "b"']})
+
+    def test_unquoted_comma_stays_in_value(self):
+        self.assertEqual(self.loaded("label,sample\nartist,Hegel, Georg\n"),
+                         {"artist": ["Hegel, Georg"]})
+
+    def test_crlf(self):
+        self.assertEqual(self.loaded("label,sample\r\nartist,Pink Floyd\r\n"),
+                         {"artist": ["Pink Floyd"]})
+
+    def test_blank_lines(self):
+        self.assertEqual(
+            self.loaded("label,sample\n\nartist,Pink Floyd\n  \n\nalbum,Animals\n"),
+            {"artist": ["Pink Floyd"], "album": ["Animals"]})
+
+    def test_malformed_line_is_skipped_with_one_warning(self):
+        path = self.write_csv("label,sample\nartist,Pink Floyd\nnocomma\n"
+                              "album,Animals\n")
+        with patch.object(common_play.LOG, "warning") as warn:
+            self.skill.load_ocp_keyword_from_csv(path)
+        self.assertEqual(set(self.skill._ocp_ents), {"artist", "album"})
+        warn.assert_called_once()
+        self.assertIn(path, warn.call_args[0][0])
+        self.assertIn("line 3", warn.call_args[0][0])
+
+    def test_lang_argument_limits_registration(self):
+        self.loaded("label,sample\nartist,Pink Floyd\n", lang="pt-PT")
+        self.assertEqual(list(self.skill.ocp_matchers), ["pt-PT"])
+
+    def test_round_trip(self):
+        samples = ["Pink Floyd", "Hegel, Georg", '"Quoted" start',
+                   'say "hi"', "two\nlines", " padded "]
+        self.skill.register_ocp_keyword(MediaType.MUSIC, "artist", samples)
+        path = self.skill.export_ocp_keywords_csv(
+            os.path.join(self.tmp, "rt.csv"), lang="en-US")
+        fresh = self.new_skill()
+        fresh.load_ocp_keyword_from_csv(path)
+        self.assertEqual(sorted(fresh._ocp_ents["artist"]), sorted(samples))
+
 
 if __name__ == "__main__":
     unittest.main()
