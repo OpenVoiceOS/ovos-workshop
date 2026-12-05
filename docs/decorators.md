@@ -178,6 +178,8 @@ def handle_query(self, phrase, lang):
 
 `converse_handler` is defined in `ovos_workshop/decorators/__init__.py:108`.
 Alias a method as the skill's `converse` handler instead of overriding `converse()` directly.
+A skill has one converse handler: a second marked method is ignored with an error in the log.
+A skill that does not define `can_converse` accepts every converse poll.
 
 ```python
 from ovos_workshop.decorators import converse_handler

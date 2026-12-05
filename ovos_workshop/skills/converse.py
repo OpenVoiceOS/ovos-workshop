@@ -19,6 +19,7 @@ from ovos_workshop.skills.ovos import OVOSSkill
 class ConversationalSkill(OVOSSkill):
     def __init__(self, *args, **kwargs):
         self.converse_matchers = {}
+        self._converse_handler = None
         super().__init__(*args, **kwargs)
 
     def activate(self, duration_minutes=None):
@@ -74,8 +75,23 @@ class ConversationalSkill(OVOSSkill):
         super()._register_decorated()
         for attr_name in get_non_properties(self):
             method = getattr(self, attr_name)
+            if hasattr(method, 'converse'):
+                self._register_converse_handler(method)
             for intent_file in getattr(method, 'converse_intents', []):
                 self.register_converse_intent(intent_file, method)
+
+    def _register_converse_handler(self, method):
+        """Make a `converse_handler` method this skill's `converse`."""
+        if self._converse_handler:
+            self.log.error(f"{self.skill_id} has the converse handler "
+                           f"'{self._converse_handler.__name__}'; ignoring "
+                           f"'{method.__name__}': a skill has one converse handler")
+            return
+        self._converse_handler = method
+        self.converse = method
+        # pre-split behaviour: a skill with a converse method wants converse
+        if type(self).can_converse is ConversationalSkill.can_converse:
+            self.can_converse = lambda message: True
 
     def register_converse_intent(self, intent_file, handler):
         """ converse padacioso intents """
