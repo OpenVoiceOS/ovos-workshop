@@ -235,15 +235,26 @@ class ConversationalGameSkill(OVOSGameSkill, ConversationalSkill):
         self.log.debug(f"Piping utterance to game: {utterance}")
         self.on_game_command(utterance, lang)
 
+    # Pipeline stages the own-intent probe skips: substrings of the stage ids
+    # (ovos-core `handle_get_intent` matches by substring). Converse would
+    # re-enter this poll; common-query and fallback stages run skill handlers
+    # over the bus, which can outlast the poll window.
+    PROBE_EXCLUDED_STAGES = ("converse", "common_qa", "common-query", "common_query", "fallback")
+    # below the 0.5 s converse poll window of ovos-core
+    PROBE_TIMEOUT = 0.3
+
     def can_converse(self, message: Message) -> bool:
         """Claim the utterance while a game is being played, unless one of
         this skill's own intents would match it (outside converse).
         A True answer commits this skill to handle the utterance in `converse`."""
-        if not self.is_playing or self.is_paused:
+        utterances = message.data.get("utterances")
+        if not utterances or not self.is_playing or self.is_paused:
             return False
         return not OVOSSkill.skill_will_match(
-            self, message.data["utterances"][0], message.data.get("lang"),
-            exclude_pipeline=["converse"], session=SessionManager.get(message))
+            self, utterances[0], message.data.get("lang"),
+            timeout=self.PROBE_TIMEOUT,
+            exclude_pipeline=list(self.PROBE_EXCLUDED_STAGES),
+            session=SessionManager.get(message))
 
     def converse(self, message: Message) -> bool:
         """Pipe the utterance to the game. Only called after `can_converse`."""

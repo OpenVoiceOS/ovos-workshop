@@ -101,11 +101,27 @@ class TestConversationalGameSkill(ConverseCase):
         self.skill._paused.set()
         self.assertEqual(self.ping(), [{"skill_id": self.skill_id, "can_handle": False}])
 
+    def test_missing_or_empty_utterances_decline(self):
+        self.skill._playing.set()
+        for data in ({"utterances": [], "lang": "en-US"}, {"lang": "en-US"}):
+            self.pongs.clear()
+            self.bus.emit(Message(f"{self.skill_id}.converse.ping", data, {"skill_id": self.skill_id}))
+            self.assertEqual([p.data for p in self.pongs],
+                             [{"skill_id": self.skill_id, "can_handle": False}])
+
+    def test_probe_skips_common_query_and_fallback_with_short_timeout(self):
+        self.skill._playing.set()
+        with patch.object(OVOSSkill, "skill_will_match", return_value=False) as match:
+            self.ping()
+        kwargs = match.call_args.kwargs
+        self.assertLess(kwargs["timeout"], 0.5)
+        self.assertTrue({"converse", "common-query", "fallback"} <= set(kwargs["exclude_pipeline"]))
+
     def test_own_intent_declines(self):
         self.skill._playing.set()
         with patch.object(OVOSSkill, "skill_will_match", return_value=True) as match:
             self.assertEqual(self.ping(), [{"skill_id": self.skill_id, "can_handle": False}])
-        self.assertEqual(match.call_args.kwargs["exclude_pipeline"], ["converse"])
+        self.assertIn("converse", match.call_args.kwargs["exclude_pipeline"])
         self.assertEqual(match.call_args.args[1], "hello")
 
     def test_request_pipes_utterance_to_game(self):

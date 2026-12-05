@@ -48,13 +48,16 @@ Extends `OVOSSkill` with explicit converse support: `activate()`, `deactivate()`
 from ovos_workshop.skills.converse import ConversationalSkill
 
 class MySkill(ConversationalSkill):
+    def can_converse(self, message):
+        # the decision is here: True means this skill handles the utterance fully
+        return "help" in message.data["utterances"][0]
+
     def converse(self, message):
-        utterance = message.data["utterances"][0]
-        if "help" in utterance:
-            self.speak("Here to help!")
-            return True   # consumed
-        return False      # pass to next handler
+        self.speak("Here to help!")
+        return True
 ```
+
+ovos-core stops the pipeline when `can_converse` answers `True`. It does not read the return value of `converse()`.
 
 Additional bus events registered:
 - `{skill_id}.converse.ping`: capability advertisement
@@ -74,10 +77,13 @@ Extends `ConversationalSkill`. Always present in the converse active-skills list
 from ovos_workshop.skills.active import ActiveSkill
 
 class AlwaysListeningSkill(ActiveSkill):
+    def can_converse(self, message):
+        return True  # claim every utterance
+
     def converse(self, message):
         utterance = message.data["utterances"][0]
-        # handle every utterance
-        return False  # let other skills also process
+        # handle every utterance fully: no other skill sees it
+        return True
 ```
 
 ---

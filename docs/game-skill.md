@@ -99,7 +99,7 @@ Returns `True` if the game was stopped, `False` if it was already stopped.
 ### `calc_intent()`
 
 `OVOSGameSkill.calc_intent` is defined in `ovos_workshop/skills/game_skill.py:138`.
-Helper that asks `ovos-core` which intent it would select for a given utterance. Useful in `converse()` to decide whether to let the intent pipeline handle the utterance or pipe it to the game.
+Helper that asks `ovos-core` which intent it would select for a given utterance. Use it outside the converse poll. Inside `can_converse`, the skill uses `skill_will_match` with the converse stage excluded.
 
 ```python
 def calc_intent(
@@ -165,21 +165,20 @@ Automatically saves the game if **both** conditions are met:
 - `save_is_implemented` is `True`.
 
 Auto-save is triggered in three places:
-- Before piping a command to `on_game_command()` via `converse()` (`ovos_workshop/skills/game_skill.py:256`).
+- Before piping a command to `on_game_command()` via `converse()` (`ConversationalGameSkill.converse`).
 - When the game is abandoned due to inactivity (`ovos_workshop/skills/game_skill.py:284`).
 - When `stop()` is called (`ovos_workshop/skills/game_skill.py:292`).
 
+### `can_converse()`
+
+`ConversationalGameSkill.can_converse` is the converse decision. ovos-core stops the pipeline when a skill answers `True`, and it does not read the return value of `converse()`. So `can_converse` returns `False` when no game is playing, when the game is paused, and when one of the skill's own intents matches the utterance. In every other case it returns `True`, and `converse()` pipes the utterance to `on_game_command()`.
+
+The own-intent probe skips the pipeline stages listed in `PROBE_EXCLUDED_STAGES` (converse, common-query and fallback) and waits at most `PROBE_TIMEOUT` seconds. A subclass can change both attributes.
+
 ### `skill_will_trigger()`
 
-`ConversationalGameSkill.skill_will_trigger` is defined in `ovos_workshop/skills/game_skill.py:206`.
-Checks whether this skill's intents would be selected by `ovos-core` for the given utterance. Useful in `converse()` to avoid double-handling:
-
-```python
-def converse(self, message):
-    if self.skill_will_trigger(message.data["utterances"][0], self.lang):
-        return False  # let the intent pipeline handle it normally
-    # … pipe to game
-```
+`ConversationalGameSkill.skill_will_trigger` is defined in `ovos_workshop/skills/game_skill.py`.
+Checks whether this skill's intents would be selected by `ovos-core` for the given utterance, with every pipeline stage active. Use it for a decision outside the converse poll. Do not use it in `can_converse`: the full pipeline includes the converse stage, which selects this skill again.
 
 ---
 
