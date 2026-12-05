@@ -204,11 +204,8 @@ class ConversationalGameSkill(OVOSGameSkill, ConversationalSkill):
     def skill_will_trigger(self, utterance: str, lang: str, skill_id: Optional[str] = None, timeout=0.8) -> bool:
         """helper to check if this skill would be selected by ovos-core with the given utterance
 
-        useful in converse method
-            eg. return not self.will_trigger
-
-        this example allows the utterance to be consumed via converse of using ovos-core intent parser
-        ensuring it is always handled by the game skill regardless
+        useful in `can_converse`, eg. `return not self.skill_will_trigger(...)`.
+        ovos-core does not read the return value of `converse()`, so the decision belongs in `can_converse`.
         """
         # determine if an intent from this skill
         # will be selected by ovos-core
