@@ -1,5 +1,6 @@
 """secondary_langs never holds core_lang, whatever the config spelling."""
 import unittest
+from unittest.mock import patch
 
 from ovos_utils.fakebus import FakeBus
 
@@ -9,8 +10,10 @@ from ovos_workshop.skills.ovos import OVOSSkill
 class TestSecondaryLangs(unittest.TestCase):
     def setUp(self):
         self.skill = OVOSSkill(bus=FakeBus(), skill_id="t.skill")
-        self.skill.config_core["lang"] = "en-US"
-        self.skill.config_core["secondary_langs"] = ["en-us", "pt-PT"]
+        patcher = patch.dict(self.skill.config_core, {
+            "lang": "en-US", "secondary_langs": ["en-us", "pt-PT"]})
+        patcher.start()
+        self.addCleanup(patcher.stop)
 
     def test_core_lang_is_filtered_after_standardizing(self):
         self.assertEqual(self.skill.secondary_langs, ["pt-PT"])

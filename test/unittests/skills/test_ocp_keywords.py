@@ -46,8 +46,10 @@ class OCPKeywordTestCase(unittest.TestCase):
     def new_skill(self):
         skill = _Skill(skill_id="test.ocp_kw", bus=FakeBus(),
                        supported_media=[MediaType.MUSIC])
-        skill.config_core["lang"] = "en-US"
-        skill.config_core["secondary_langs"] = ["pt-PT"]
+        patcher = patch.dict(skill.config_core, {"lang": "en-US",
+                                                 "secondary_langs": ["pt-PT"]})
+        patcher.start()
+        self.addCleanup(patcher.stop)
         return skill
 
     def labels_matched(self, lang, utterance):
