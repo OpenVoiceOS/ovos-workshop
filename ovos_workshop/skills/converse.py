@@ -82,6 +82,8 @@ class ConversationalSkill(OVOSSkill):
 
     def _register_converse_handler(self, method):
         """Make a `converse_handler` method this skill's `converse`."""
+        if method == self._converse_handler:
+            return
         if self._converse_handler:
             self.log.error(f"{self.skill_id} has the converse handler "
                            f"'{self._converse_handler.__name__}'; ignoring "
@@ -89,9 +91,6 @@ class ConversationalSkill(OVOSSkill):
             return
         self._converse_handler = method
         self.converse = method
-        # pre-split behaviour: a skill with a converse method wants converse
-        if type(self).can_converse is ConversationalSkill.can_converse:
-            self.can_converse = lambda message: True
 
     def register_converse_intent(self, intent_file, handler):
         """ converse padacioso intents """
@@ -129,10 +128,14 @@ class ConversationalSkill(OVOSSkill):
         must implement self.can_converse
         @param message: `{self.skill_id}.converse.ping` Message
         """
+        try:
+            can_handle = self.can_converse(message)
+        except NotImplementedError:  # the skill does not take part in converse
+            can_handle = False
         self.bus.emit(message.reply(
             "skill.converse.pong",
             data={"skill_id": self.skill_id,
-                  "can_handle": self.can_converse(message)},
+                  "can_handle": can_handle},
             context={"skill_id": self.skill_id}))
 
     def _handle_converse_broadcast_ack(self, message: Message):
@@ -149,10 +152,14 @@ class ConversationalSkill(OVOSSkill):
                    for h in session.converse_handlers):
             return  # not a candidate this round
 
+        try:
+            result = self.can_converse(message)
+        except NotImplementedError:  # the skill does not take part in converse
+            result = False
         self.bus.emit(message.reply(
             "ovos.converse.pong",
             data={"skill_id": self.skill_id,
-                  "result": self.can_converse(message)},
+                  "result": result},
             context={"skill_id": self.skill_id}))
 
     def _handle_skill_activated(self, message: Message):

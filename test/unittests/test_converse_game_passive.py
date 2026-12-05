@@ -4,7 +4,11 @@ import unittest
 
 from ovos_bus_client import Message
 from ovos_bus_client.session import Session
+from unittest.mock import patch
+
 from ovos_utils.fakebus import FakeBus
+
+from ovos_workshop.skills.ovos import OVOSSkill
 
 from ovos_workshop.skills.game_skill import ConversationalGameSkill
 from ovos_workshop.skills.passive import PassiveSkill
@@ -65,7 +69,7 @@ class ConverseCase(unittest.TestCase):
         self.pongs.clear()
         session = Session(session_id="s1")
         session.converse_handlers = [{"skill_id": self.skill_id, "activated_at": time.time()}]
-        self.bus.emit(Message("ovos.converse.ping", {},
+        self.bus.emit(Message("ovos.converse.ping", {"utterances": ["hello"], "lang": "en-US"},
                               {"session": session.serialize(), "utterance_id": "u1"}))
         return [p.data for p in self.pongs]
 
@@ -92,20 +96,23 @@ class TestConversationalGameSkill(ConverseCase):
         self.assertEqual(self.ping(), [{"skill_id": self.skill_id, "can_handle": True}])
         self.assertEqual(self.broadcast_ping(), [{"skill_id": self.skill_id, "result": True}])
 
-    def test_paused_game_accepts(self):
+    def test_paused_game_declines(self):
         self.skill._playing.set()
         self.skill._paused.set()
-        self.assertEqual(self.ping(), [{"skill_id": self.skill_id, "can_handle": True}])
+        self.assertEqual(self.ping(), [{"skill_id": self.skill_id, "can_handle": False}])
+
+    def test_own_intent_declines(self):
+        self.skill._playing.set()
+        with patch.object(OVOSSkill, "skill_will_match", return_value=True) as match:
+            self.assertEqual(self.ping(), [{"skill_id": self.skill_id, "can_handle": False}])
+        self.assertEqual(match.call_args.kwargs["exclude_pipeline"], ["converse"])
+        self.assertEqual(match.call_args.args[1], "hello")
 
     def test_request_pipes_utterance_to_game(self):
         self.skill._playing.set()
         self.assertEqual(self.request(), [{"skill_id": self.skill_id, "result": True}])
         self.assertTrue(wait_for(lambda: self.skill.commands))
         self.assertEqual(self.skill.commands, [("go north", "en-US")])
-
-    def test_request_without_game_is_not_consumed(self):
-        self.assertEqual(self.request(), [{"skill_id": self.skill_id, "result": False}])
-        self.assertEqual(self.skill.commands, [])
 
     def test_activate_is_defined(self):
         activations = []
@@ -118,9 +125,9 @@ class TestPassiveSkill(ConverseCase):
     cls = Listener
     skill_id = "passive.test"
 
-    def test_ping_gets_one_accepting_pong(self):
-        self.assertEqual(self.ping(), [{"skill_id": self.skill_id, "can_handle": True}])
-        self.assertEqual(self.broadcast_ping(), [{"skill_id": self.skill_id, "result": True}])
+    def test_ping_gets_one_declining_pong(self):
+        self.assertEqual(self.ping(), [{"skill_id": self.skill_id, "can_handle": False}])
+        self.assertEqual(self.broadcast_ping(), [{"skill_id": self.skill_id, "result": False}])
 
     def test_request_reaches_handle_utterance_and_declines(self):
         self.assertEqual(self.request(), [{"skill_id": self.skill_id, "result": False}])

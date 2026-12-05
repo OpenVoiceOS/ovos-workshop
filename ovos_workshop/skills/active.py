@@ -2,9 +2,6 @@ from ovos_workshop.skills.converse import ConversationalSkill
 
 
 class ActiveSkill(ConversationalSkill):
-    def can_converse(self, message) -> bool:
-        return True
-
     def bind(self, bus):
         super(ActiveSkill, self).bind(bus)
         if bus:
