@@ -1,5 +1,18 @@
 # Changelog
 
+## [9.10.7a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.10.7a1) (2026-12-05)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.10.6a1...9.10.7a1)
+
+**Closed issues:**
+
+- The converse\_handler decorator has no effect [\#756](https://github.com/OpenVoiceOS/ovos-workshop/issues/756)
+- ConversationalGameSkill and PassiveSkill never receive converse [\#748](https://github.com/OpenVoiceOS/ovos-workshop/issues/748)
+
+**Merged pull requests:**
+
+- fix: converse for ConversationalGameSkill, PassiveSkill and converse\_handler [\#771](https://github.com/OpenVoiceOS/ovos-workshop/pull/771) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [9.10.6a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.10.6a1) (2026-12-05)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.10.5a1...9.10.6a1)
@@ -329,19 +342,9 @@
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.8.5a10...9.8.5a11)
 
-**Merged pull requests:**
-
-- translate\(kab\): update cancel.voc [\#665](https://github.com/OpenVoiceOS/ovos-workshop/pull/665) ([ovos-localize[bot]](https://github.com/apps/ovos-localize))
-- translate\(kab\): update cant\_load\_game.dialog [\#664](https://github.com/OpenVoiceOS/ovos-workshop/pull/664) ([ovos-localize[bot]](https://github.com/apps/ovos-localize))
-
 ## [9.8.5a10](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.8.5a10) (2026-09-21)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.8.5a9...9.8.5a10)
-
-**Merged pull requests:**
-
-- translate\(kab\): update cant\_save\_game.dialog [\#663](https://github.com/OpenVoiceOS/ovos-workshop/pull/663) ([ovos-localize[bot]](https://github.com/apps/ovos-localize))
-- translate\(kab\): update game\_pause.dialog [\#662](https://github.com/OpenVoiceOS/ovos-workshop/pull/662) ([ovos-localize[bot]](https://github.com/apps/ovos-localize))
 
 ## [9.8.5a9](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.8.5a9) (2026-09-20)
 
