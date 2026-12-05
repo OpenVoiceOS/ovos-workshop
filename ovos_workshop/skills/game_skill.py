@@ -8,6 +8,7 @@ from ovos_utils.parse import match_one, MatchStrategy
 
 from ovos_workshop.decorators import ocp_featured_media, ocp_search
 from ovos_workshop.skills.common_play import OVOSCommonPlaybackSkill
+from ovos_workshop.skills.converse import ConversationalSkill
 
 
 class OVOSGameSkill(OVOSCommonPlaybackSkill):
@@ -147,7 +148,7 @@ class OVOSGameSkill(OVOSCommonPlaybackSkill):
         return response.data["intent"]
 
 
-class ConversationalGameSkill(OVOSGameSkill):
+class ConversationalGameSkill(OVOSGameSkill, ConversationalSkill):
 
     def on_save_game(self):
         """skills can override method to implement functioonality"""
@@ -231,6 +232,10 @@ class ConversationalGameSkill(OVOSGameSkill):
         lang = get_message_lang(message)
         self.log.debug(f"Piping utterance to game: {utterance}")
         self.on_game_command(utterance, lang)
+
+    def can_converse(self, message: Message) -> bool:
+        """Converse only while a game is in progress (playing or paused)."""
+        return self.is_playing or self.is_paused
 
     def converse(self, message: Message) -> bool:
         try:

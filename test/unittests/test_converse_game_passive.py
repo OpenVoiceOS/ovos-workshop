@@ -1,0 +1,131 @@
+"""ConversationalGameSkill and PassiveSkill take part in the converse poll (#748)."""
+import time
+import unittest
+
+from ovos_bus_client import Message
+from ovos_bus_client.session import Session
+from ovos_utils.fakebus import FakeBus
+
+from ovos_workshop.skills.game_skill import ConversationalGameSkill
+from ovos_workshop.skills.passive import PassiveSkill
+
+
+class MoonGame(ConversationalGameSkill):
+    def __init__(self, *args, **kwargs):
+        self.commands = []
+        super().__init__(*args, skill_voc_filename="moon", **kwargs)
+
+    def on_play_game(self):
+        pass
+
+    def on_stop_game(self):
+        pass
+
+    def on_game_command(self, utterance, lang):
+        self.commands.append((utterance, lang))
+
+
+class Listener(PassiveSkill):
+    def __init__(self, *args, **kwargs):
+        self.heard = []
+        super().__init__(*args, **kwargs)
+
+    def handle_utterance(self, utterances, lang="en-us"):
+        self.heard.append((utterances, lang))
+
+
+def wait_for(cond, timeout=5):
+    end = time.monotonic() + timeout
+    while not cond() and time.monotonic() < end:
+        time.sleep(0.05)
+    return cond()
+
+
+class ConverseCase(unittest.TestCase):
+    cls = None
+    skill_id = "conv.test"
+
+    def setUp(self):
+        self.bus = FakeBus()
+        self.pongs, self.responses = [], []
+        self.bus.on("skill.converse.pong", self.pongs.append)
+        self.bus.on("ovos.converse.pong", self.pongs.append)
+        self.bus.on("skill.converse.response", self.responses.append)
+        self.skill = self.cls(skill_id=self.skill_id, bus=self.bus)
+        self.addCleanup(self.skill.default_shutdown)
+
+    def ping(self):
+        self.pongs.clear()
+        self.bus.emit(Message(f"{self.skill_id}.converse.ping",
+                              {"utterances": ["hello"], "lang": "en-US"},
+                              {"skill_id": self.skill_id}))
+        return [p.data for p in self.pongs]
+
+    def broadcast_ping(self):
+        self.pongs.clear()
+        session = Session(session_id="s1")
+        session.converse_handlers = [{"skill_id": self.skill_id, "activated_at": time.time()}]
+        self.bus.emit(Message("ovos.converse.ping", {},
+                              {"session": session.serialize(), "utterance_id": "u1"}))
+        return [p.data for p in self.pongs]
+
+    def request(self):
+        self.responses.clear()
+        self.bus.emit(Message(f"{self.skill_id}.converse.request",
+                              {"utterances": ["go north"], "lang": "en-US"},
+                              {"skill_id": self.skill_id}))
+        self.assertTrue(wait_for(lambda: self.responses))
+        time.sleep(0.2)
+        return [r.data for r in self.responses]
+
+
+class TestConversationalGameSkill(ConverseCase):
+    cls = MoonGame
+    skill_id = "moon.test"
+
+    def test_no_game_declines(self):
+        self.assertEqual(self.ping(), [{"skill_id": self.skill_id, "can_handle": False}])
+        self.assertEqual(self.broadcast_ping(), [{"skill_id": self.skill_id, "result": False}])
+
+    def test_playing_game_accepts(self):
+        self.skill._playing.set()
+        self.assertEqual(self.ping(), [{"skill_id": self.skill_id, "can_handle": True}])
+        self.assertEqual(self.broadcast_ping(), [{"skill_id": self.skill_id, "result": True}])
+
+    def test_paused_game_accepts(self):
+        self.skill._playing.set()
+        self.skill._paused.set()
+        self.assertEqual(self.ping(), [{"skill_id": self.skill_id, "can_handle": True}])
+
+    def test_request_pipes_utterance_to_game(self):
+        self.skill._playing.set()
+        self.assertEqual(self.request(), [{"skill_id": self.skill_id, "result": True}])
+        self.assertTrue(wait_for(lambda: self.skill.commands))
+        self.assertEqual(self.skill.commands, [("go north", "en-US")])
+
+    def test_request_without_game_is_not_consumed(self):
+        self.assertEqual(self.request(), [{"skill_id": self.skill_id, "result": False}])
+        self.assertEqual(self.skill.commands, [])
+
+    def test_activate_is_defined(self):
+        activations = []
+        self.bus.on("intent.service.skills.activate", activations.append)
+        self.skill.activate()
+        self.assertEqual([a.data["skill_id"] for a in activations], [self.skill_id])
+
+
+class TestPassiveSkill(ConverseCase):
+    cls = Listener
+    skill_id = "passive.test"
+
+    def test_ping_gets_one_accepting_pong(self):
+        self.assertEqual(self.ping(), [{"skill_id": self.skill_id, "can_handle": True}])
+        self.assertEqual(self.broadcast_ping(), [{"skill_id": self.skill_id, "result": True}])
+
+    def test_request_reaches_handle_utterance_and_declines(self):
+        self.assertEqual(self.request(), [{"skill_id": self.skill_id, "result": False}])
+        self.assertEqual(self.skill.heard, [(["go north"], "en-US")])
+
+
+if __name__ == "__main__":
+    unittest.main()
