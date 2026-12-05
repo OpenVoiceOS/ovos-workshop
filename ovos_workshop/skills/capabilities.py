@@ -14,12 +14,11 @@ def get_skill_capabilities(instance) -> List[str]:
     - `fallback`: the instance is a `FallbackSkill`.
     - `common_query`: the instance has a handler registered via the
       `@common_query` decorator (`OVOSSkill._cq_handler`).
-    - `converse`: the instance is a `ConversationalSkill`, the only base
-      that wires the CONVERSE-1 SS4 surface (`ovos.converse.ping`,
-      `<skill_id>.converse.ping`/`.request`). Other classes (e.g. the
-      game skills) define a `converse` method of their own without that
-      wiring, so a callable-attribute check would announce a capability
-      the skill cannot actually be reached on.
+    - `converse`: the instance is a `ConversationalSkill`, the base that
+      wires the CONVERSE-1 SS4 surface (`ovos.converse.ping`,
+      `<skill_id>.converse.ping`/`.request`). `ConversationalGameSkill` is
+      one. A class outside that base is not reachable on the surface, so a
+      callable-attribute check would announce a capability it cannot serve.
 
     @param instance: the instantiated skill to inspect.
     @return: the capabilities declared by this instance.

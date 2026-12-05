@@ -2,12 +2,15 @@ import abc
 from typing import Optional, Dict, Iterable
 
 from ovos_bus_client.message import Message
+from ovos_bus_client.session import SessionManager
 from ovos_bus_client.util import get_message_lang
 from ovos_utils.ocp import MediaType, MediaEntry, PlaybackType, Playlist, PlayerState
 from ovos_utils.parse import match_one, MatchStrategy
 
 from ovos_workshop.decorators import ocp_featured_media, ocp_search
 from ovos_workshop.skills.common_play import OVOSCommonPlaybackSkill
+from ovos_workshop.skills.converse import ConversationalSkill
+from ovos_workshop.skills.ovos import OVOSSkill
 
 
 class OVOSGameSkill(OVOSCommonPlaybackSkill):
@@ -147,7 +150,7 @@ class OVOSGameSkill(OVOSCommonPlaybackSkill):
         return response.data["intent"]
 
 
-class ConversationalGameSkill(OVOSGameSkill):
+class ConversationalGameSkill(OVOSGameSkill, ConversationalSkill):
 
     def on_save_game(self):
         """skills can override method to implement functioonality"""
@@ -232,36 +235,39 @@ class ConversationalGameSkill(OVOSGameSkill):
         self.log.debug(f"Piping utterance to game: {utterance}")
         self.on_game_command(utterance, lang)
 
+    # Pipeline stages the own-intent probe skips: substrings of the stage ids
+    # (ovos-core `handle_get_intent` matches by substring). Converse would
+    # re-enter this poll; common-query and fallback stages run skill handlers
+    # over the bus, which can outlast the poll window.
+    PROBE_EXCLUDED_STAGES = ("converse", "common_qa", "common-query", "common_query", "fallback")
+    # below the 0.5 s converse poll window of ovos-core
+    PROBE_TIMEOUT = 0.3
+
+    def can_converse(self, message: Message) -> bool:
+        """Claim the utterance while a game is being played, unless one of
+        this skill's own intents would match it (outside converse).
+        A True answer commits this skill to handle the utterance in `converse`."""
+        utterances = message.data.get("utterances")
+        if not utterances or not self.is_playing or self.is_paused:
+            return False
+        return not OVOSSkill.skill_will_match(
+            self, utterances[0], message.data.get("lang"),
+            timeout=self.PROBE_TIMEOUT,
+            exclude_pipeline=list(self.PROBE_EXCLUDED_STAGES),
+            session=SessionManager.get(message))
+
     def converse(self, message: Message) -> bool:
+        """Pipe the utterance to the game. Only called after `can_converse`."""
         try:
-            utterance = message.data["utterances"][0]
-            lang = get_message_lang(message)
-            # let the user implemented intents do the job if they can handle the utterance
-            # otherwise pipe utterance to the game handler
-            if self.skill_will_trigger(utterance, lang):
-                self.log.debug("Skill intent will trigger, don't pipe utterance to game")
-                return False
-
-            if self.is_paused:
-                self.log.debug("game is paused")
-                # let ocp_pipeline unpause as appropriate
-                return False
-
             try:
                 self._autosave()
             except Exception as e:
                 self.log.error(f"Autosave failed: {e}")
 
-            if self.is_playing:
-                # do this async so converse executes faster
-                self.bus.once(f"{self.skill_id}.game_cmd", self._async_cmd)
-                self.bus.emit(message.forward(f"{self.skill_id}.game_cmd", message.data))
-                return True
-
-            return False
-        except (KeyError, IndexError) as e:
-            self.log.error(f"Error processing game converse message: {e}")
-            return False
+            # do this async so converse executes faster
+            self.bus.once(f"{self.skill_id}.game_cmd", self._async_cmd)
+            self.bus.emit(message.forward(f"{self.skill_id}.game_cmd", message.data))
+            return True
         except Exception as e:
             self.log.exception(f"Unexpected error in game converse: {e}")
             return False

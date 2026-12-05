@@ -178,13 +178,22 @@ def handle_query(self, phrase, lang):
 
 `converse_handler` is defined in `ovos_workshop/decorators/__init__.py:108`.
 Alias a method as the skill's `converse` handler instead of overriding `converse()` directly.
+A skill has one converse handler: a second marked method is ignored with an error in the log.
+The skill must also define `can_converse`. A skill without it declines every converse poll.
+A `True` answer from `can_converse` commits the skill to handle the utterance fully: ovos-core does not read the return value of the handler to continue the pipeline.
 
 ```python
 from ovos_workshop.decorators import converse_handler
+from ovos_workshop.skills.converse import ConversationalSkill
 
-@converse_handler
-def my_converse(self, message):
-    return False  # not consumed
+class MySkill(ConversationalSkill):
+    def can_converse(self, message):
+        return "weather" in message.data["utterances"][0]
+
+    @converse_handler
+    def my_converse(self, message):
+        self.speak("handled")
+        return True
 ```
 
 ---

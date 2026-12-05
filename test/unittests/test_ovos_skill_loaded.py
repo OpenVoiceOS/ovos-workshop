@@ -85,17 +85,14 @@ class TestSkillCapabilitiesHelper(unittest.TestCase):
         skill = _ConverseSkill(bus=FakeBus(), skill_id="converse.test")
         self.assertEqual(get_skill_capabilities(skill), ["converse"])
 
-    def test_game_skill_converse_is_not_reachable_so_no_capability(self):
-        """`ConversationalGameSkill.converse()` is real code, but nothing
-        wires CONVERSE-1 SS4 (`ovos.converse.ping`, `<id>.converse.ping`/
-        `.request`) for skills outside `ConversationalSkill`'s MRO, so
-        announcing `converse` here would name a capability the skill
-        cannot actually be reached on."""
+    def test_game_skill_declares_converse(self):
+        """`ConversationalGameSkill` is a `ConversationalSkill`, so CONVERSE-1
+        SS4 (`ovos.converse.ping`, `<id>.converse.ping`/`.request`) reaches
+        its `converse()`."""
         skill = _GameSkill(skill_voc_filename="game", bus=FakeBus(),
                            skill_id="game.test")
-        self.assertNotIsInstance(skill, ConversationalSkill)
-        self.assertTrue(callable(getattr(skill, "converse", None)))
-        self.assertEqual(get_skill_capabilities(skill), [])
+        self.assertIsInstance(skill, ConversationalSkill)
+        self.assertEqual(get_skill_capabilities(skill), ["converse"])
 
 
 class TestOvosSkillLoadedAnnouncement(unittest.TestCase):
