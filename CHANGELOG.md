@@ -1,5 +1,13 @@
 # Changelog
 
+## [9.10.4a4](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.10.4a4) (2026-12-05)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.10.4a3...9.10.4a4)
+
+**Merged pull requests:**
+
+- docs: correct the version of the voc fix in prerelease quirks [\#765](https://github.com/OpenVoiceOS/ovos-workshop/pull/765) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [9.10.4a3](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.10.4a3) (2026-12-05)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.10.4a2...9.10.4a3)
@@ -339,8 +347,6 @@
 
 - translate\(nl-NL\): update game\_unpause.dialog [\#652](https://github.com/OpenVoiceOS/ovos-workshop/pull/652) ([ovos-localize[bot]](https://github.com/apps/ovos-localize))
 - translate\(nl-NL\): update game\_pause.dialog [\#651](https://github.com/OpenVoiceOS/ovos-workshop/pull/651) ([ovos-localize[bot]](https://github.com/apps/ovos-localize))
-- translate\(nl-NL\): update cant\_save\_game.dialog [\#650](https://github.com/OpenVoiceOS/ovos-workshop/pull/650) ([ovos-localize[bot]](https://github.com/apps/ovos-localize))
-- translate\(nl-NL\): update cant\_load\_game.dialog [\#649](https://github.com/OpenVoiceOS/ovos-workshop/pull/649) ([ovos-localize[bot]](https://github.com/apps/ovos-localize))
 
 ## [9.8.5a3](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.8.5a3) (2026-09-19)
 
