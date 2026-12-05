@@ -15,7 +15,7 @@ changes is whether their required context is present. This keeps the intent
 service stable (no detach/attach churn) and makes layer gating per-session,
 matching how the rest of OVOS contextual intents behave.
 """
-import inspect
+import sys
 from functools import wraps
 from typing import Optional, List
 
@@ -24,11 +24,10 @@ from ovos_utils.log import LOG
 
 
 def layer_context_token(layer_name: str) -> str:
-    """Return the intent-context keyword token used to gate a layer.
+    """The intent-context keyword that gates a layer.
 
-    The token is a plain keyword (no skill_id prefix); `set_context` and the
-    adapt intent muging both prefix it with the alphanumeric skill_id, so the
-    injected context and the intent requirement line up automatically.
+    It has no skill_id prefix: `set_context` and the adapt intent munging
+    both add the alphanumeric skill_id.
     @param layer_name: bare layer name (without skill_id prefix)
     """
     return f"layer_{layer_name}"
@@ -37,24 +36,26 @@ def layer_context_token(layer_name: str) -> str:
 def dig_for_skill(max_records: int = 10) -> Optional[object]:
     """
     Dig through the call stack to locate a Skill object
-    @param max_records: maximum number of records in the stack to check
+    @param max_records: maximum number of caller frames to check
     @return: Skill or AbstractApplication instance if found
     """
 
     from ovos_workshop.skills.ovos import OVOSSkill
 
-    stack = inspect.stack()[1:]  # First frame will be this function call
-    stack = stack if len(stack) <= max_records else stack[:max_records]
-    for record in stack:
-        args = inspect.getargvalues(record.frame)
-        if args.locals.get("self"):
-            obj = args.locals["self"]
+    frame = sys._getframe(1)
+    for _ in range(max_records):
+        if frame is None:
+            break
+        local_vars = frame.f_locals
+        if local_vars.get("self"):
+            obj = local_vars["self"]
             if isinstance(obj, OVOSSkill):
                 return obj
-        elif args.locals.get("args"):
-            for obj in args.locals["args"]:
+        elif local_vars.get("args"):
+            for obj in local_vars["args"]:
                 if isinstance(obj, OVOSSkill):
                     return obj
+        frame = frame.f_back
     return None
 
 
@@ -172,8 +173,6 @@ def layer_intent(intent_parser: callable, layer_name: str):
 
     def real_decorator(func):
         nonlocal intent_parser
-        # Store the intent_parser inside the function
-        # This will be used later to call register_intent
         if not hasattr(func, 'intents'):
             func.intents = []
         if not hasattr(func, 'intent_layers'):
@@ -181,16 +180,13 @@ def layer_intent(intent_parser: callable, layer_name: str):
 
         token = layer_context_token(layer_name)
 
-        # gate the intent on the layer context token
-        if hasattr(intent_parser, "require"):
-            # IntentBuilder - require the layer context token
+        if hasattr(intent_parser, "require"):  # IntentBuilder
             intent_parser = intent_parser.require(token)
 
         func.intents.append(intent_parser)
         if layer_name not in func.intent_layers:
             func.intent_layers[layer_name] = []
 
-        # get intent_name
         if hasattr(intent_parser, "build"):
             intent = intent_parser.build()
             intent_name = intent.name or func.__name__
@@ -260,17 +256,16 @@ class IntentLayers:
         LOG.info(f"Adding {intent_list} to {layer_name}")
 
     def activate_layer(self, layer_name: str):
-        """Activate a layer by setting its intent context.
-
-        Intents in the layer require this context token, so they become
-        matchable only after this call.
-        """
+        """Activate a layer by setting its intent context."""
         layer_name = self._full_name(layer_name)
         if layer_name in self._layers:
             LOG.info("activating layer named: " + layer_name)
             if layer_name not in self._active_layers:
                 self._active_layers.append(layer_name)
-            self._set_context(layer_name)
+            if self.skill:
+                token = layer_context_token(self._bare_name(layer_name))
+                # the word is the token itself so adapt has a value to inject
+                self.skill.set_context(token, token)
         else:
             LOG.debug("no layer named: " + layer_name)
 
@@ -281,7 +276,9 @@ class IntentLayers:
             LOG.info("deactivating layer named: " + layer_name)
             if layer_name in self._active_layers:
                 self._active_layers.remove(layer_name)
-            self._remove_context(layer_name)
+            if self.skill:
+                self.skill.remove_context(
+                    layer_context_token(self._bare_name(layer_name)))
         else:
             LOG.debug("no layer named: " + layer_name)
 
@@ -311,37 +308,25 @@ class IntentLayers:
         for layer_name in list(self._active_layers):
             self.deactivate_layer(layer_name)
 
-    # back-compat-free alias kept because the public verb "disable" reads well
-    # for "turn all layers off"; it is reset(), not the old enable/disable model
     disable = reset
 
     def is_active(self, layer_name: str, session=None) -> bool:
         """True if the layer is active.
 
-        Layer gating is per-session (the layer's context token lives in the
-        session). When a `session` (or the current message's session) is
-        available, this checks that session's context - the source of truth for
-        concurrent multi-session play. Otherwise it falls back to the
-        skill-level bookkeeping in `active_layers`.
-
-        @param session: a Session to check; if None, the current message's
-            session is used when one can be resolved.
+        Layer gating is per-session: the context of `session`, or of the
+        current message's session, decides. With no session, the skill-level
+        `active_layers` list decides.
         """
         layer_name = self._full_name(layer_name)
         sess = session or self._current_session()
         if sess is not None:
             token = layer_context_token(self._bare_name(layer_name))
-            full_token = self._alnum_id() + token
+            alnum_id = self.skill.alphanumeric_skill_id if self.skill else ""
+            full_token = alnum_id + token
             return any(c.get("key") == token or
                        full_token in [d[1] for d in c.get("data", [])]
                        for c in sess.context.get_context())
         return layer_name in self.active_layers
-
-    # context plumbing -------------------------------------------------------
-    def _alnum_id(self) -> str:
-        if self.skill and hasattr(self.skill, "alphanumeric_skill_id"):
-            return self.skill.alphanumeric_skill_id
-        return ""
 
     def _current_session(self):
         """Resolve the current message's session, if any."""
@@ -354,16 +339,3 @@ class IntentLayers:
         except Exception:
             pass
         return None
-
-    def _set_context(self, full_layer_name: str):
-        if not self.skill:
-            return
-        token = layer_context_token(self._bare_name(full_layer_name))
-        # word is the token itself so adapt has a value to inject
-        self.skill.set_context(token, token)
-
-    def _remove_context(self, full_layer_name: str):
-        if not self.skill:
-            return
-        token = layer_context_token(self._bare_name(full_layer_name))
-        self.skill.remove_context(token)

@@ -62,21 +62,11 @@ class FallbackSkill(OVOSSkill, metaclass=abc.ABCMeta):
     @abc.abstractmethod
     def can_answer(self, message: Message) -> bool:
         """
-        Determine if the fallback skill is capable of handling the given utterance.
+        Override to say whether this skill can answer the utterance as a
+        fallback.
 
-        Override this method to define custom logic for whether the skill can respond
-        to a query when invoked as a fallback.
-
-        Notes:
-            - Utterance transcriptions are available in `message.data["utterances"]`.
-            - The session (e.g., for language detection) can be accessed via:
-              `session = SessionManager.get(message)`.
-
-        Args:
-            message (Message): The message containing the user's utterance and context.
-
-        Returns:
-            bool: True if the skill can respond to the query as a fallback; otherwise, False.
+        The transcriptions are in `message.data["utterances"]`, and
+        `SessionManager.get(message)` gives the session (for the language).
         """
         raise NotImplementedError
 
@@ -113,7 +103,6 @@ class FallbackSkill(OVOSSkill, metaclass=abc.ABCMeta):
         handled the request.
         @param message: `ovos.skills.fallback.<skill_id>.request` message
         """
-        # indicate fallback handling start
         self.bus.emit(message.forward(
             f"ovos.skills.fallback.{self.skill_id}.start"))
 
@@ -155,7 +144,6 @@ class FallbackSkill(OVOSSkill, metaclass=abc.ABCMeta):
         self._fallback_handler = handler
         self._fallback_priority = priority
         self.bus.on(f"ovos.skills.fallback.{self.skill_id}", handler)
-        # register with fallback service
         self.bus.emit(Message("ovos.skills.fallback.register",
                               {"skill_id": self.skill_id,
                                "priority": self.priority}))

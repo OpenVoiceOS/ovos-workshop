@@ -68,20 +68,14 @@ class ConversationalSkill(OVOSSkill):
 
     def _register_decorated(self):
         """
-        Register all intent handlers that are decorated with an intent.
-
-        Looks for all functions that have been marked by a decorator
-        and read the intent data from them.  The intent handlers aren't the
-        only decorators used.  Skip properties as calling getattr on them
-        executes the code which may have unintended side effects
+        Register the methods decorated with `conversational_intent`.
+        Properties are skipped: getattr on a property runs its code.
         """
         super()._register_decorated()
         for attr_name in get_non_properties(self):
             method = getattr(self, attr_name)
-
-            if hasattr(method, 'converse_intents'):
-                for intent_file in getattr(method, 'converse_intents'):
-                    self.register_converse_intent(intent_file, method)
+            for intent_file in getattr(method, 'converse_intents', []):
+                self.register_converse_intent(intent_file, method)
 
     def register_converse_intent(self, intent_file, handler):
         """ converse padacioso intents """
@@ -129,23 +123,12 @@ class ConversationalSkill(OVOSSkill):
         """
         Answer the OVOS-CONVERSE-1 §4.2 broadcast poll.
 
-        The ping names no candidate. This skill decides whether it is one by
-        testing its own skill_id against the session's converse-eligibility
-        list, and answers only when it is named (§9.3 — a skill that answers
-        when not named is non-conformant).
-
-        The candidacy test is `session.converse_handlers` membership
-        (OVOS-CONVERSE-1 §9.3: "on each ping MUST check whether its own
-        `skill_id` appears in `context.session.converse_handlers`"), which is
-        distinct from `session.active_handlers` (§2.1: "It is distinct from
-        `session.active_handlers`"). The claim decision itself is unchanged:
-        the same `can_converse` callback the legacy per-skill ping uses.
+        The ping names no candidate. Per §9.3 this skill answers only when
+        its skill_id is in `session.converse_handlers`, which is distinct
+        from `session.active_handlers` (§2.1).
         @param message: `ovos.converse.ping` Message
         """
         session = SessionManager.get(message)
-        # canonical fields, not the deprecated `active_skills` /
-        # `utterance_states` views — those log a deprecation warning per ping,
-        # per skill, per utterance
         if not any(h.get("skill_id") == self.skill_id
                    for h in session.converse_handlers):
             return  # not a candidate this round
@@ -246,34 +229,19 @@ class ConversationalSkill(OVOSSkill):
     @abc.abstractmethod
     def can_converse(self, message: Message) -> bool:
         """
-        Determine if the skill can handle the given utterance during the converse phase.
+        Override to say whether this skill can handle the utterance during
+        the converse phase.
 
-        Override this method to implement custom logic for assessing whether the skill
-        is capable of answering the user's query based on the utterance and session context.
-
-        Notes:
-            - Utterance transcriptions are available via `message.data["utterances"]`.
-            - The session (e.g., to access language) can be retrieved using:
-              `session = SessionManager.get(message)`.
-
-        Args:
-            message (Message): The message containing user utterances and metadata.
-
-        Returns:
-            bool: True if the skill can handle the query during converse; False otherwise.
+        The transcriptions are in `message.data["utterances"]`, and
+        `SessionManager.get(message)` gives the session (for the language).
         """
         raise NotImplementedError
 
     @abc.abstractmethod
     def converse(self, message: Message):
         """
-        Handle the user's utterance if this skill is active.
-
-        This method is called only if `can_converse` returned True and the skill was chosen
-        to handle the user's input during a conversation.
-
-        Args:
-            message (Message): The message containing the user utterances to process.
+        Handle the user's utterance. Called only after `can_converse`
+        returned True and this skill was chosen.
         """
         raise NotImplementedError
 

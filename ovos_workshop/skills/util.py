@@ -24,20 +24,11 @@ from ovos_workshop.resource_files import CoreResources
 
 def simple_trace(stack_trace: List[str]) -> str:
     """
-    Builds a simplified traceback string by dropping the last input line and removing empty lines.
-    
-    Parameters:
-        stack_trace (List[str]): Formatted traceback lines where each line ends with '\n'.
-    
-    Returns:
-        str: A string beginning with "Traceback:\n" followed by the non-empty lines from `stack_trace` excluding its final element.
+    "Traceback:\n" followed by the non-empty lines of `stack_trace`, without
+    its last line. Each line ends with a newline.
     """
-    stack_trace = stack_trace[:-1]
-    tb = 'Traceback:\n'
-    for line in stack_trace:
-        if line.strip():
-            tb += line
-    return tb
+    return 'Traceback:\n' + ''.join(line for line in stack_trace[:-1]
+                                    if line.strip())
 
 
 def _get_word(lang: str, connector: str) -> str:
@@ -73,59 +64,37 @@ def _load_euphony_rules(lang: str) -> Optional[Dict]:
 
 
 def _normalize_word(word: str, rules: dict) -> str:
-    """Normalize a word for euphony comparison per language rules.
-
-    Args:
-        word: The word to normalize
-        rules: The euphony rules dict (may contain normalize section)
-
-    Returns:
-        Normalized word string
-    """
+    """Apply the `normalize` section of the euphony rules to a word."""
     if not word:
         return word
 
     normalize = rules.get("normalize", {})
-
-    # Strip leading h if language specifies it
     if normalize.get("strip_leading_h"):
         word = word.lstrip("h")
-
-    # Apply character replacements if language specifies them
-    replacements = normalize.get("replace_accents", {})
-    for old, new in replacements.items():
+    for old, new in normalize.get("replace_accents", {}).items():
         word = word.replace(old, new)
-
     return word
 
 
 def _apply_euphony(connector: str, next_word: str, rules: dict) -> str:
     """
-    Conditionally transform a connector word according to euphony rules based on the following word.
-    
-    Parameters:
-        connector (str): The connector word to potentially transform (e.g., "and", "or").
-        next_word (str): The word that follows the connector, used to evaluate euphony conditions.
-        rules (dict): Euphony rules dictionary with a "rules" list. Each rule may include:
-            - "connector": connector string the rule applies to
-            - "condition": one of "starts_with_vowel", "starts_with_letter", "starts_with_any_except"
-            - "replace_with": replacement connector to use when the rule matches
-            - "vowels"/"letters": lists of characters used for matching
-            - "excluded_patterns": list of prefixes to exclude for "starts_with_any_except"
-    
-    Returns:
-        str: The replacement connector from a matching rule, or the original `connector` if no rule applies.
+    The connector that the first matching euphony rule gives for the word
+    that follows, else `connector`.
+
+    Each entry of `rules["rules"]` may have:
+        - "connector": connector string the rule applies to
+        - "condition": one of "starts_with_vowel", "starts_with_letter", "starts_with_any_except"
+        - "replace_with": replacement connector to use when the rule matches
+        - "vowels"/"letters": lists of characters used for matching
+        - "excluded_patterns": list of prefixes to exclude for "starts_with_any_except"
     """
     if not next_word or not rules:
         return connector
 
-    # Check each rule to see if it applies
     for rule in rules.get("rules", []):
-        rule_connector = rule.get("connector")
-        if rule_connector != connector:
+        if rule.get("connector") != connector:
             continue
 
-        # Check the condition type
         condition = rule.get("condition")
         normalized_next = _normalize_word(next_word.lower(), rules)
         first_char = normalized_next[0] if normalized_next else ""
@@ -141,10 +110,8 @@ def _apply_euphony(connector: str, next_word: str, rules: dict) -> str:
                 return rule.get("replace_with", connector)
 
         elif condition == "starts_with_any_except":
-            # Apply transformation if word does NOT start with any of the excluded patterns
             excluded = rule.get("excluded_patterns", [])
-            excluded_match = any(normalized_next.startswith(p) for p in excluded)
-            if not excluded_match:
+            if not any(normalized_next.startswith(p) for p in excluded):
                 letters = rule.get("letters", [])
                 if first_char in letters:
                     return rule.get("replace_with", connector)
@@ -153,9 +120,8 @@ def _apply_euphony(connector: str, next_word: str, rules: dict) -> str:
 
 
 def join_word_list(items: List[str], connector: str, sep: str, lang: str) -> str:
-    """Join a list into a phrase using language-specific connector and euphony rules.
-
-    Supports language-specific euphony transformations via euphony.json config files.
+    """Join a list into a phrase with the connector word and the euphony
+    rules (euphony.json) of the language.
 
     Examples:
         join_word_list(["a", "b", "c"], "and", ",", "en-US")
@@ -168,39 +134,24 @@ def join_word_list(items: List[str], connector: str, sep: str, lang: str) -> str
         -> "Juan e Irene"  (euphony: y + i -> e)
 
     Args:
-        items: List of items to join (converted to strings)
+        items: List of items to join
         connector: Connector word key ("and" or "or")
-        sep: Separator character between items (default ",")
-        lang: BCP-47 language tag (default "en-US")
-
-    Returns:
-        Joined phrase with language-appropriate formatting
+        sep: Separator between items, "," when empty
+        lang: BCP-47 language tag
     """
     if not items:
         return ""
     if len(items) == 1:
         return str(items[0])
 
-    # Load connector word
     connector_word = _get_word(lang, connector)
-
-    # Load and apply euphony rules if available
     euphony_rules = _load_euphony_rules(lang)
     if euphony_rules:
         connector_word = _apply_euphony(connector_word, str(items[-1]), euphony_rules)
 
-    # Format separator
-    if not sep:
-        sep = ", "
-    else:
-        sep += " "
-
-    # Join: items[:-1] with sep, then connector, then final item
     if len(items) == 2:
-        # Two items: no separator before connector
         return f"{items[0]} {connector_word} {items[1]}"
-    else:
-        # Three or more items: use separator
-        return (sep.join(str(item) for item in items[:-1]) +
-                " " + connector_word +
-                " " + items[-1])
+    sep = sep + " " if sep else ", "
+    return (sep.join(str(item) for item in items[:-1]) +
+            " " + connector_word +
+            " " + items[-1])
