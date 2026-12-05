@@ -2809,8 +2809,8 @@ class OVOSSkill:
             voc_list = self.voc_list(voc_filename, lang)
             # From longest to shortest to replace composite terms first
             for i in sorted(voc_list, key=len, reverse=True):
-                # Substitute only whole words matching the token
-                utt = re.sub(r'\b' + i + r'\b', '', utt)
+                # Whole-word match; \b fails next to a non-word edge such as '+'
+                utt = re.sub(r'(?<!\w)' + re.escape(i) + r'(?!\w)', '', utt)
         return utt
 
     # event related skill developer facing utils
