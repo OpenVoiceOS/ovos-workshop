@@ -357,9 +357,24 @@ class ResourceType:
                                        resource_subdirectory)
 
     def locate_user_directory(self, skill_id):
+        """Set user_directory to the user's directory for this language.
+
+        OVOS-INTENT-2 §2.1 overrides are per language:
+        <skill_id>/locale/<lang>/, and <skill_id>/<lang>/ as documented to users.
+        """
         skill_directory = Path(get_xdg_data_save_path(), "resources", skill_id)
-        if skill_directory.exists():
-            self.user_directory = skill_directory
+        if not self.language:
+            if skill_directory.exists():
+                self.user_directory = skill_directory
+            return
+        base_dirs = [skill_directory / "locale"]
+        resource_subdirectory = self._get_resource_subdirectory()
+        if resource_subdirectory:
+            base_dirs.append(skill_directory / resource_subdirectory)
+        base_dirs.append(skill_directory)
+        matches = match_lang_directories(self.language, base_dirs)
+        if matches:
+            self.user_directory = matches[0]
 
     def _locate_base_no_lang(self, skill_directory, resource_subdirectory):
         possible_directories = (
@@ -858,22 +873,26 @@ class SkillResources:
         #  Mustache-style renderer keyed by loaded template name — a behavior
         #  change, not a mechanical swap. Left unmigrated to avoid altering
         #  dialog-rendering behavior; migrate deliberately in a follow-up.
-        # A user override wins over the skill's own dialog, the same way it
-        # does for every other resource type. The renderer needs a directory
-        # rather than a single file, so the override directory is searched for
-        # a language subdirectory here instead of going through ResourceFile.
-        user_dir = self.types.dialog.user_directory
-        base_dirs = match_lang_directories(self.language,
-                                           [user_dir] if user_dir else [])
-        base_dirs += locate_lang_directories(self.language,
-                                             self.skill_directory,
-                                             "dialog")
-        for directory in base_dirs:
+        renderer = None
+        for directory in locate_lang_directories(self.language,
+                                                 self.skill_directory,
+                                                 "dialog"):
             if directory.exists():
-                dialog_dir = str(directory)
-                self._dialog_renderer = load_dialogs(dialog_dir)
-                return
-        LOG.debug(f'No dialog loaded for {self.language}')
+                renderer = load_dialogs(str(directory))
+                break
+        # A user dialog replaces the skill's dialog of the same name only
+        # (OVOS-INTENT-2 §2.1, whole-file granularity).
+        user_dir = self.types.dialog.user_directory
+        if user_dir:
+            user_renderer = load_dialogs(str(user_dir))
+            if renderer is None:
+                renderer = user_renderer
+            else:
+                renderer.templates.update(user_renderer.templates)
+        if renderer is None:
+            LOG.debug(f'No dialog loaded for {self.language}')
+        else:
+            self._dialog_renderer = renderer
 
     def _define_resource_types(self) -> SkillResourceTypes:
         """

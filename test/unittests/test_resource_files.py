@@ -219,6 +219,49 @@ class TestSkillResources(unittest.TestCase):
         self.assertEqual(resources.dialog_renderer.render("hello"),
                          "hello from the skill")
 
+    def test_a_user_dialog_overrides_one_dialog_only(self):
+        skill_id = "test.dialog.partial"
+        skill_dir = self._skill_with_dialog(skill_id, "hello.dialog", "hello from the skill")
+        self._skill_with_dialog(skill_id, "other.dialog", "other from the skill")
+        self._user_override(skill_id, "en-us", "hello.dialog", "hello from the user")
+
+        resources = self.SkillResources(str(skill_dir), "en-us", skill_id=skill_id)
+        self.assertEqual(resources.dialog_renderer.render("hello"), "hello from the user")
+        self.assertEqual(resources.dialog_renderer.render("other"), "other from the skill")
+
+    def test_a_user_dialog_in_the_spec_layout_is_rendered(self):
+        """OVOS-INTENT-2 §2.1: <skill_id>/locale/<lang>/."""
+        skill_id = "test.dialog.spec.layout"
+        skill_dir = self._skill_with_dialog(skill_id, "hello.dialog", "hello from the skill")
+        self._skill_with_dialog(skill_id, "other.dialog", "other from the skill")
+        self._user_override(skill_id, "locale/en-us/dialog", "hello.dialog", "hello from the user")
+
+        resources = self.SkillResources(str(skill_dir), "en-us", skill_id=skill_id)
+        self.assertEqual(resources.dialog_renderer.render("hello"), "hello from the user")
+        self.assertEqual(resources.dialog_renderer.render("other"), "other from the skill")
+
+    def test_a_user_vocab_for_another_language_keeps_the_skill_dialogs(self):
+        skill_id = "test.dialog.vocab.only"
+        skill_dir = self._skill_with_dialog(skill_id, "hello.dialog", "hello from the skill")
+        self._user_override(skill_id, "en-us", "greet.voc", "hi")
+
+        resources = self.SkillResources(str(skill_dir), "en-us", skill_id=skill_id)
+        self.assertEqual(resources.dialog_renderer.render("hello"), "hello from the skill")
+
+    def test_a_user_vocab_override_applies_to_its_own_language_only(self):
+        skill_id = "test.vocab.per.language"
+        skill_dir = Path(self.test_data_path) / "skills" / skill_id
+        for lang in ("en-us", "es-es"):
+            (skill_dir / "locale" / lang).mkdir(parents=True, exist_ok=True)
+            (skill_dir / "locale" / lang / "hello.voc").write_text(
+                f"skill {lang}", encoding="utf-8")
+        self._user_override(skill_id, "es-es", "hello.voc", "override es-es")
+
+        english = self.SkillResources(str(skill_dir), "en-us", skill_id=skill_id)
+        spanish = self.SkillResources(str(skill_dir), "es-es", skill_id=skill_id)
+        self.assertEqual(english.load_vocabulary_file("hello"), [["skill en-us"]])
+        self.assertEqual(spanish.load_vocabulary_file("hello"), [["override es-es"]])
+
     def _skill_with_dialog(self, skill_id, file_name, text):
         skill_dir = Path(self.test_data_path) / "skills" / skill_id
         dialog_dir = skill_dir / "locale" / "en-us"
