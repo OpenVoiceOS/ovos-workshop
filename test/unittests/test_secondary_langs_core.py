@@ -15,6 +15,12 @@ class TestSecondaryLangs(unittest.TestCase):
     def test_core_lang_is_filtered_after_standardizing(self):
         self.assertEqual(self.skill.secondary_langs, ["pt-PT"])
 
+    def test_no_duplicates_after_standardizing(self):
+        self.skill.config_core["secondary_langs"] = [
+            "pt", "pt-PT", "PT-pt", "en-us", "es-ES", "es-es"]
+        self.assertEqual(self.skill.secondary_langs,
+                         ["pt", "pt-PT", "es-ES"])
+
     def test_native_langs(self):
         self.assertEqual(sorted(self.skill.native_langs), ["en-US", "pt-PT"])
 

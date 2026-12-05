@@ -588,7 +588,8 @@ class OVOSSkill:
         core_lang = self.core_lang
         langs = (standardize_lang(lang)
                  for lang in self.config_core.get('secondary_langs', []))
-        return [lang for lang in langs if lang != core_lang]
+        # OVOS-SESSION-1 §3.2.2: no duplicates, never `lang`
+        return [lang for lang in dict.fromkeys(langs) if lang != core_lang]
 
     @property
     def native_langs(self) -> List[str]:
