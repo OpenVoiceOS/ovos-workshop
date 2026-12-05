@@ -1,5 +1,13 @@
 # Changelog
 
+## [9.10.8a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.10.8a1) (2026-12-05)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.10.7a1...9.10.8a1)
+
+**Merged pull requests:**
+
+- fix: OCP keyword deregistration and CSV loading, unique secondary\_langs [\#773](https://github.com/OpenVoiceOS/ovos-workshop/pull/773) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [9.10.7a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.10.7a1) (2026-12-05)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.10.6a1...9.10.7a1)
