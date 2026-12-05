@@ -1,5 +1,13 @@
 # Changelog
 
+## [9.10.4a2](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.10.4a2) (2026-12-05)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.10.4a1...9.10.4a2)
+
+**Merged pull requests:**
+
+- fix: skip a malformed .voc line in the inline-vocabulary table [\#740](https://github.com/OpenVoiceOS/ovos-workshop/pull/740) ([goldyfruit](https://github.com/goldyfruit))
+
 ## [9.10.4a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.10.4a1) (2026-12-03)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.10.3a2...9.10.4a1)
@@ -373,15 +381,15 @@
 
 ## [9.8.0a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.8.0a1) (2026-09-09)
 
-[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.7.3a1...9.8.0a1)
-
-## [9.7.3a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.7.3a1) (2026-09-08)
-
-[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.7.4a1...9.7.3a1)
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.7.4a1...9.8.0a1)
 
 ## [9.7.4a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.7.4a1) (2026-09-08)
 
-[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.7.2a1...9.7.4a1)
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.7.3a1...9.7.4a1)
+
+## [9.7.3a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.7.3a1) (2026-09-08)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.7.2a1...9.7.3a1)
 
 ## [9.7.2a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.7.2a1) (2026-09-08)
 
