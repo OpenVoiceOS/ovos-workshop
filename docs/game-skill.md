@@ -166,8 +166,8 @@ Automatically saves the game if **both** conditions are met:
 
 Auto-save is triggered in three places:
 - Before piping a command to `on_game_command()` via `converse()` (`ConversationalGameSkill.converse`).
-- When the game is abandoned due to inactivity (`ovos_workshop/skills/game_skill.py:284`).
-- When `stop()` is called (`ovos_workshop/skills/game_skill.py:292`).
+- When the game is abandoned due to inactivity (`ConversationalGameSkill.handle_deactivate`).
+- When `stop()` is called (`ConversationalGameSkill.stop`).
 
 ### `can_converse()`
 

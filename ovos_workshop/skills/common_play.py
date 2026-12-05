@@ -19,6 +19,7 @@ from typing import List, Callable, Optional, Dict
 
 from ovos_bus_client import Message
 from ovos_config.locations import get_xdg_cache_save_path
+from ovos_spec_tools import standardize_lang
 from ovos_utils import camel_case_split
 from ovos_utils.log import LOG, log_deprecation
 from ovos_workshop.skills.ovos import OVOSSkill
@@ -124,6 +125,8 @@ class OVOSCommonPlaybackSkill(OVOSSkill):
 
         self.ocp_matchers: Dict[str, AhocorasickNER] = {}
         self._ocp_ents: Dict[str, List[str]] = {}
+        # lang -> label -> samples, to rebuild one language's matcher
+        self._ocp_lang_ents: Dict[str, Dict[str, List[str]]] = {}
         super().__init__(*args, **kwargs)
 
     def _read_skill_name_voc(self):
@@ -255,6 +258,8 @@ class OVOSCommonPlaybackSkill(OVOSSkill):
         if label not in self._ocp_ents:
             self._ocp_ents[label] = []
         self._ocp_ents[label] += samples
+        for l in ([lang] if lang else self.native_langs):
+            self._ocp_lang_ents.setdefault(l, {}).setdefault(label, []).extend(samples)
 
         global _ner_missing_warned
         if AhocorasickNER is None:
@@ -287,11 +292,15 @@ class OVOSCommonPlaybackSkill(OVOSSkill):
         """
         with open(csv_path) as f:
             lines = f.read().split("\n")[1:]
-            for l in lines:
+            for n, l in enumerate(lines, start=2):
                 if not l.strip():
                     continue
+                if "," not in l:
+                    LOG.warning(f"skipping malformed OCP keyword line {n} "
+                                f"in {csv_path}: {l!r}")
+                    continue
                 label, value = l.split(",", 1)
-                self._register_ocp_ner(label, [value])
+                self._register_ocp_ner(label, [value], lang)
 
     def export_ocp_keywords_csv(self, csv_path: str = None, lang: str = None,
                                 label: str = None):
@@ -374,11 +383,33 @@ class OVOSCommonPlaybackSkill(OVOSSkill):
             label (str): The label of the keyword to deregister.
             langs (List[str], optional): Languages to deregister the keyword for. Defaults to the skill's native languages.
         """
-        langs = langs or self.native_langs
-        for l in langs:
+        targets = {standardize_lang(l) for l in langs or self.native_langs}
+        for l in [k for k in self._ocp_lang_ents if standardize_lang(k) in targets]:
+            lang_ents = self._ocp_lang_ents[l]
+            if label not in lang_ents:
+                continue
+            del lang_ents[label]
             if l in self.ocp_matchers:
-                pass # TODO not yet supported upstream
-                # self.ocp_matchers[l].deregister_entity(label)
+                # AhocorasickNER cannot remove a word: build a new matcher
+                # and swap it in whole, so a concurrent tag() never sees a
+                # half-built one
+                if lang_ents:
+                    matcher = AhocorasickNER()
+                    for ent, samples in lang_ents.items():
+                        for value in samples:
+                            matcher.add_word(ent, value)
+                    matcher.fit()
+                    self.ocp_matchers[l] = matcher
+                else:
+                    del self.ocp_matchers[l]
+
+        remaining = list(dict.fromkeys(
+            s for lang_ents in self._ocp_lang_ents.values()
+            for s in lang_ents.get(label, [])))
+        if remaining:
+            self._ocp_ents[label] = remaining
+        else:
+            self._ocp_ents.pop(label, None)
 
         self.bus.emit(
             Message('ovos.common_play.deregister_keyword',
