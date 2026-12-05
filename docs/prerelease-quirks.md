@@ -32,7 +32,7 @@ skill is still seen, at most 2 seconds later. A file deleted or renamed in
 that window can still come back from a lookup until then, and reading it
 raises `FileNotFoundError`.
 
-## 9.6.2a4: `intent_files` decorator registrations now carry context gates
+## 9.6.2a4: `intent_files` decorator registrations carry context gates
 
 A decorated handler's `intent_files` entries reach `register_intent_file`
 with its `requires_context`/`excludes_context` declarations attached. The
