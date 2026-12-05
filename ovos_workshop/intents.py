@@ -4,7 +4,6 @@ from os.path import exists
 from pathlib import Path
 from threading import RLock
 from typing import Dict, List, Optional, Set
-import re
 import warnings
 from ovos_bus_client.message import Message, dig_for_message
 from ovos_bus_client.session import SessionManager
@@ -61,15 +60,9 @@ _add_context_legacy_warned = False
 
 
 def _legacy_warn_add_context_once():
-    """`_legacy_warn` for the `add_context`/`remove_context` compat emit.
-
-    Every other legacy path in this module is one explicit call a skill
-    author opts into; this one fires on every `set_context`/`remove_context`
-    call, including from inside hot intent-handling loops, so a per-call
-    `warnings.warn` would be noise rather than signal. Warn once per
-    process instead - still `_legacy_warn`, so the removal-version message
-    and log_deprecation bookkeeping are identical to every other shim here.
-    """
+    """`_legacy_warn` for the `add_context`/`remove_context` compat emit,
+    once per process: it is on the path of every `set_context` and
+    `remove_context` call, where a warning per call is noise."""
     global _add_context_legacy_warned
     if _add_context_legacy_warned:
         return
@@ -113,37 +106,21 @@ class _AdaptIntentApi:
 
     @staticmethod
     def munge_intent_parser(intent_parser, name, skill_id):
-        if not name.startswith(str(skill_id) + ':'):
-            intent_parser.name = str(skill_id) + ':' + name
-        else:
-            intent_parser.name = name
+        prefix = str(skill_id) + ':'
+        intent_parser.name = name if name.startswith(prefix) else prefix + name
         sid = _AdaptIntentApi.to_alnum(skill_id)
-        reqs = []
-        for i in intent_parser.requires:
-            if not i[0].startswith(sid):
-                reqs.append((sid + i[0], sid + i[0]))
-            else:
-                reqs.append(i)
-        intent_parser.requires = reqs
-        opts = []
-        for i in intent_parser.optional:
-            if not i[0].startswith(sid):
-                opts.append((sid + i[0], sid + i[0]))
-            else:
-                opts.append(i)
-        intent_parser.optional = opts
-        at_least_one = []
-        for i in intent_parser.at_least_one:
-            element = [sid + e.replace(sid, '') for e in i]
-            at_least_one.append(tuple(element))
-        intent_parser.at_least_one = at_least_one
-        excludes = []
-        for e in intent_parser.excludes:
-            if not e.startswith(sid):
-                excludes.append(sid + e)
-            else:
-                excludes.append(e)
-        intent_parser.excludes = excludes
+        intent_parser.requires = [
+            i if i[0].startswith(sid) else (sid + i[0], sid + i[0])
+            for i in intent_parser.requires]
+        intent_parser.optional = [
+            i if i[0].startswith(sid) else (sid + i[0], sid + i[0])
+            for i in intent_parser.optional]
+        intent_parser.at_least_one = [
+            tuple(sid + e.replace(sid, '') for e in group)
+            for group in intent_parser.at_least_one]
+        intent_parser.excludes = [
+            e if e.startswith(sid) else sid + e
+            for e in intent_parser.excludes]
 
     # ------------------------------------------------------------------
     #  legacy bus emits — called by the spec-compliant producer for
@@ -158,10 +135,8 @@ class _AdaptIntentApi:
         intent of this skill names the vocabulary.
 
         Only the adapt engine reads the legacy topic, and only for the
-        vocabularies its intents require. A skill registers every .voc it
-        ships, in every language, one message per phrase and alias -- tens of
-        thousands on a multilingual runtime, most of them for skills with no
-        adapt intent at all, each one relayed to every bus client.
+        vocabularies its intents require, while a skill registers every .voc
+        it ships: one message per phrase and alias, in every language.
         ``emit_legacy_register_intent`` flushes a vocabulary ahead of the
         intent that names it; once named, later registrations go out at once.
         """
@@ -175,17 +150,12 @@ class _AdaptIntentApi:
     def _flush_legacy_vocab(self, intent_parser: object) -> None:
         """Send the queued vocabulary an adapt intent is about to reference.
 
-        The languages this intent's ``ovos.intent.register.keyword``
-        registration goes out in (``_spec_keyword_langs``, the only other
-        consumer of that computation) are carried here directly rather than
-        threaded in as an argument. That payload lists every sample of every
-        vocabulary the intent names, and the adapt engine registers each one
-        as it registers a legacy ``register_vocab`` that has no alias. Such a
-        queued entry is dropped instead of sent a second time: a skill that
-        names a few hundred stations in eleven languages otherwise sends
-        thousands of messages to say what one registration per language
-        already says. An entry with aliases still goes out, because only the
-        legacy topic carries ``alias_of``.
+        The ``ovos.intent.register.keyword`` registration of this intent
+        lists every sample of every vocabulary the intent names, for each
+        language of ``_spec_keyword_langs``. A queued entry without aliases
+        in one of those languages says nothing more, so it is dropped. An
+        entry with aliases still goes out, because only the legacy topic
+        carries ``alias_of``.
         """
         carried_langs = self._iface._spec_keyword_langs(intent_parser.name,
                                                          intent_parser)
@@ -208,11 +178,9 @@ class _AdaptIntentApi:
                                     lang: str = None):
         """Emit the legacy adapt ``register_vocab`` topic (entity + aliases).
 
-        `msg` is the caller's stamped copy, carrying this skill as the
-        producer. The adapt engine reads the legacy producer from the
-        context, so digging the ambient message here would attribute the
-        vocabulary to whichever component the skill happens to be handling
-        while the intent it belongs to went out attributed correctly.
+        `msg` is the caller's stamped copy, with this skill as the producer:
+        the adapt engine reads the producer from the context, and the
+        ambient message can belong to another component.
 
         TODO: drop once the adapt pipeline consumes ovos.intent.register.keyword (INTENT-4 §5) directly.
         """
@@ -242,11 +210,9 @@ class _AdaptIntentApi:
         """
         self._flush_legacy_vocab(intent_parser)
         data = dict(intent_parser.__dict__)
-        # OVOS-CONTEXT-1 §6/§6.1 gating declarations, riding as unknown-field
-        # extensions per INTENT-4 §5.3. Merged onto a copy of the parser's
-        # __dict__ rather than set on the parser itself, so the builder
-        # object handed back to the caller is not mutated as a side effect
-        # of emitting.
+        # OVOS-CONTEXT-1 §6/§6.1 gating declarations, unknown-field extensions
+        # per INTENT-4 §5.3. They go on the copy: the caller's parser object
+        # must not change.
         data['requires_context'] = requires_context or []
         data['excludes_context'] = excludes_context or []
         self.bus.emit(msg.forward("register_intent", data))
@@ -287,35 +253,20 @@ class _AdaptIntentApi:
         """Add adapt-engine context (adapt-engine only).
 
         `context` is the munged (alphanumeric_skill_id + context) legacy
-        ADAPT key. `original_key`, when provided, is the unmunged context
-        name as passed by the caller.
+        adapt key, and `original_key` is the unmunged name.
 
-        CONTEXT-1 §5.0: the session is the only context write path. When
-        `original_key` is available this writes directly into the
-        `session` bound to `msg` (`SessionManager.get(msg)`, ovos-spec-tools
-        >=1.10.3a1) via `Session.set_intent_context` - `forward`/`reply`
-        derived from `msg` stamp from that same bound object (CONTEXT-1
-        §5.3), so the write rides out on whatever this call emits next.
+        CONTEXT-1 §5.0: the session is the only context write path. With
+        `original_key`, the entry is written into the session bound to the
+        current message, so it rides out on what this call emits next (§5.3).
+        Without it (the `mycroft.skill.set_cross_context` listener,
+        `OVOSSkill.handle_set_cross_context`) there is no session write: only
+        the legacy `add_context` message goes out, for the adapt-engine
+        `session.context` field.
 
-        With `original_key` unset no session write happens at all. That is
-        the path the legacy `mycroft.skill.set_cross_context` listener takes
-        (`OVOSSkill.handle_set_cross_context`): a Message that announces a
-        context change must not cause a `session.intent_context` write in
-        every receiver (§5.0), so that path carries the write to the
-        adapt-engine `session.context` field only, through the legacy
-        `add_context` message below. That message warns once per process via
-        `_legacy_warn_add_context_once` (see that helper).
-
-        `turns_remaining` and `expires_at` are CONTEXT-1 §2 decay fields,
-        passed straight through to `Session.set_intent_context`. Omitted,
-        they keep the pre-existing behaviour: `expires_at` defaults to
-        `now + context.timeout` (minutes, default 2) **read from the process
-        making this call**, which on a satellite is not the orchestrator's
-        configuration, so the §5.3 orchestrator-side default decay never
-        applies to an entry written here; `turns_remaining` is unset (the
-        one-turn gate `{"value": null, "turns_remaining": 1}` is §3.2's
-        flag-context worked example, which §1.2 describes in prose, and it
-        is reachable by passing `turns_remaining=1` explicitly).
+        `turns_remaining` and `expires_at` are the CONTEXT-1 §2 decay fields.
+        An omitted `expires_at` is `now + context.timeout` (minutes, default
+        2) from the configuration of the process that makes this call, which
+        on a satellite is not the configuration of the orchestrator.
         """
         msg = dig_for_message() or Message("")
         if "skill_id" not in msg.context:
@@ -323,12 +274,8 @@ class _AdaptIntentApi:
         if original_key is not None:
             session = SessionManager.get(msg)
             if expires_at is None:
-                # OVOS-CONTEXT-1: mirror ovos-core's decay policy
-                # (`context.timeout`, minutes, default 2) so a skill-side
-                # write folds into the registry with the SAME `expires_at`
-                # a core-side write would carry - an omitted `expires_at`
-                # here produced immortal entries that stripped core's decay
-                # stamp for that key. One decay policy on both write paths.
+                # the decay policy of ovos-core (`context.timeout`), so that
+                # a skill-side write and a core-side write expire alike
                 context_cfg = Configuration().get('context', {})
                 timeout_s = context_cfg.get('timeout', 2) * 60
                 expires_at = time.time() + timeout_s if timeout_s > 0 else None
@@ -338,18 +285,14 @@ class _AdaptIntentApi:
                                         expires_at=expires_at,
                                         turns_remaining=turns_remaining)
         # `add_context` carries the write to the adapt-engine
-        # `session.context` field, kept for orchestrators that predate
-        # OVOS-CONTEXT-1 and still consume it. A modern core folds the same
-        # key back into `session.intent_context`, so for a modern core this
-        # is a write-through of the session write above, not a second
-        # mutation.
+        # `session.context` field, for orchestrators that predate
+        # OVOS-CONTEXT-1.
         _legacy_warn_add_context_once()
         data = {'context': context, 'word': word, 'origin': origin}
         if original_key is not None:
             data['key'] = original_key
-            # The mirror's owner must be the calling skill, never the
-            # ambient dug message's skill_id - always stamp a forward,
-            # never mutate the dug message.
+            # the owner is the calling skill, not the skill of the dug
+            # message: stamp the forward, never the dug message
             out = msg.forward('add_context', data)
             out.context["skill_id"] = self.skill_id
             self.bus.emit(out)
@@ -374,9 +317,7 @@ class _AdaptIntentApi:
         data = {'context': context}
         if original_key is not None:
             data['key'] = original_key
-            # See set_context - the mirror's owner must be the calling
-            # skill, never the ambient dug message's skill_id - always
-            # stamp a forward, never mutate the dug message.
+            # as in set_context: stamp the forward, never the dug message
             out = msg.forward('remove_context', data)
             out.context["skill_id"] = self.skill_id
             self.bus.emit(out)
@@ -555,11 +496,8 @@ class IntentServiceInterface:
                          aliases: Optional[List[str]] = None,
                          lang: str = None):
         # OVOS-INTENT-4 §3.2: this skill is the producer of its own
-        # registration. The dug message may belong to another component,
-        # when a skill registers while handling someone else's message,
-        # and filling the context only when empty ships that component
-        # as the producer. Stamp a copy, never the dug message itself:
-        # later code in the same handler still reads it.
+        # registration, and the dug message can belong to another component.
+        # Stamp a copy: later code in the same handler still reads the dug one.
         msg = dig_for_message() or Message("")
         msg = msg.forward(msg.msg_type, msg.data)
         msg.context["skill_id"] = self.skill_id
@@ -610,14 +548,13 @@ class IntentServiceInterface:
         one_of_groups = [list(g) for g in intent_parser.at_least_one]
         excluded_names = list(intent_parser.excludes)
 
-        referenced = set(required_names) | set(optional_names) | \
-                     set(excluded_names)
-        for group in one_of_groups:
-            referenced |= set(group)
+        all_names = required_names + optional_names + excluded_names + \
+            [n for group in one_of_groups for n in group]
+        referenced = set(all_names)
+        referenced |= {self._unmunge_vocab_name(vt) for vt in all_names}
         carried: Set[str] = set()
-        langs = {l for vt in referenced
-                 for l in {l for (cvt, l) in self._adapt_keyword_samples
-                          if cvt == vt or cvt == self._unmunge_vocab_name(vt)}}
+        langs = {l for (cvt, l) in self._adapt_keyword_samples
+                 if cvt in referenced}
         if not langs:
             if warn:
                 LOG.debug(f"no cached adapt vocab samples for intent {name}; "
@@ -625,18 +562,12 @@ class IntentServiceInterface:
             return carried
 
         for lang in langs:
-            # A vocabulary with no cached samples cannot be described in the
-            # INTENT-4 payload. Dropping it from `required` / `optional` /
-            # `one_of` / `excluded` would register a *weaker* intent than the
-            # skill declared -- notably an adapt `.require()` or
-            # `.optionally()` naming a context keyword (OVOS-CONTEXT-1),
-            # whose vocabulary is never registered. The consumer would then
-            # match the intent with the gate (or slot) removed, so skip the
-            # emit entirely and let the legacy registration (which carries
-            # the full definition) stand.
-            missing = self._unsampled_vocab(
-                required_names + optional_names + excluded_names +
-                [n for group in one_of_groups for n in group], lang)
+            # A vocabulary with no cached samples (for example a context
+            # keyword, OVOS-CONTEXT-1) cannot be described in the INTENT-4
+            # payload, and a payload without it registers a weaker intent
+            # than the skill declared. Skip the emit: the legacy registration
+            # carries the full definition.
+            missing = self._unsampled_vocab(all_names, lang)
             if missing:
                 if warn:
                     LOG.warning(
@@ -688,11 +619,8 @@ class IntentServiceInterface:
                         requires_context: Optional[List[ContextGate]] = None,
                         excludes_context: Optional[List[ContextGate]] = None):
         # OVOS-INTENT-4 §3.2: this skill is the producer of its own
-        # registration. The dug message may belong to another component,
-        # when a skill registers while handling someone else's message,
-        # and filling the context only when empty ships that component
-        # as the producer. Stamp a copy, never the dug message itself:
-        # later code in the same handler still reads it.
+        # registration, and the dug message can belong to another component.
+        # Stamp a copy: later code in the same handler still reads the dug one.
         msg = dig_for_message() or Message("")
         msg = msg.forward(msg.msg_type, msg.data)
         msg.context["skill_id"] = self.skill_id
@@ -746,11 +674,8 @@ class IntentServiceInterface:
                         f"'{entity_name}' ({lang}), it has no valid samples")
             return
         # OVOS-INTENT-4 §3.2: this skill is the producer of its own
-        # registration. The dug message may belong to another component,
-        # when a skill registers while handling someone else's message,
-        # and filling the context only when empty ships that component
-        # as the producer. Stamp a copy, never the dug message itself:
-        # later code in the same handler still reads it.
+        # registration, and the dug message can belong to another component.
+        # Stamp a copy: later code in the same handler still reads the dug one.
         msg = dig_for_message() or Message("")
         msg = msg.forward(msg.msg_type, msg.data)
         msg.context["skill_id"] = self.skill_id
@@ -839,11 +764,8 @@ class IntentServiceInterface:
         if slot is not None and self.registered_intents[slot][1] == data:
             return
         # OVOS-INTENT-4 §3.2: this skill is the producer of its own
-        # registration. The dug message may belong to another component,
-        # when a skill registers while handling someone else's message,
-        # and filling the context only when empty ships that component
-        # as the producer. Stamp a copy, never the dug message itself:
-        # later code in the same handler still reads it.
+        # registration, and the dug message can belong to another component.
+        # Stamp a copy: later code in the same handler still reads the dug one.
         msg = dig_for_message() or Message("")
         msg = msg.forward(msg.msg_type, msg.data)
         msg.context["skill_id"] = self.skill_id
@@ -875,10 +797,7 @@ class IntentServiceInterface:
             self.registered_intents.append((name, data))
         else:
             self.registered_intents[slot] = (name, data)
-        # mirror register_intent: a template that had been detach()ed (e.g.
-        # via disable_intent) must be dropped from detached_intents once it
-        # is re-registered, otherwise enable_intent()/intent_is_detached()
-        # keep reporting it as detached forever.
+        # as in register_intent: a re-registered template is not detached
         self.detached_intents = [detached for detached in self.detached_intents
                                  if detached[0] != name]
 
@@ -887,26 +806,17 @@ class IntentServiceInterface:
     def remove_intent(self, intent_name: str):
         msg = dig_for_message() or Message("")
         # registered_intents/detached_intents are keyed by the bare canonical
-        # name (register_intent/register_template strip any "<skill_id>:"
-        # prefix before storing, see register_intent/register_template
-        # above). Callers (e.g. OVOSSkill.disable_intent) may pass the bare
-        # name, the "<skill_id>:"-prefixed one, or the author-facing
-        # ".intent"-suffixed spelling, so normalize with the same helper
-        # register_template uses for padatious names -- otherwise a
-        # differently-spelled form never matches the bare key and the intent
-        # is never actually detached.
+        # name; callers may pass it bare, "<skill_id>:"-prefixed or with the
+        # ".intent" suffix
         key = self._clean_padatious_name(intent_name)
         if key in self.intent_names:
             LOG.info(f"Detaching intent: {key}")
             self.detached_intents.append((key, self.get_intent(key)))
             self.registered_intents = [pair for pair in self.registered_intents
                                        if pair[0] != key]
-        # OVOS-INTENT-4 §3.2: on ovos.intent.deregister the payload skill_id
-        # must equal context.skill_id, and a skill only ever detaches its own
-        # intents. The dug message may belong to another component (a skill
-        # disabling an intent while handling someone else's message), so
-        # stamp the calling skill on the forward - never mutate the dug
-        # message.
+        # OVOS-INTENT-4 §3.2: the payload skill_id must equal
+        # context.skill_id. The dug message can belong to another component,
+        # so stamp the forward, never the dug message.
         out = msg.forward(SpecMessage.INTENT_DEREGISTER,
                           {"skill_id": self.skill_id,
                            "intent_name": intent_name})
@@ -914,17 +824,9 @@ class IntentServiceInterface:
         self.bus.emit(out)
 
     def intent_is_detached(self, intent_name: str) -> bool:
-        # normalize the same way remove_intent() does when it stores the
-        # detached entry -- callers may pass the bare, "<skill_id>:"-prefixed
-        # or ".intent"-suffixed spelling of the name.
         key = self._clean_padatious_name(intent_name)
-        is_detached = False
         with self._iterator_lock:
-            for (name, _) in self.detached_intents:
-                if name == key:
-                    is_detached = True
-                    break
-        return is_detached
+            return any(name == key for name, _ in self.detached_intents)
 
     def detach_all(self):
         for name in self.intent_names:
@@ -935,29 +837,19 @@ class IntentServiceInterface:
         self.detached_intents = []
 
     def get_intent(self, intent_name: str) -> Optional[object]:
-        # same normalization as remove_intent()/intent_is_detached() --
-        # registered_intents/detached_intents are keyed by the bare
-        # canonical name.
         key = self._clean_padatious_name(intent_name)
-        to_return = None
         with self._iterator_lock:
-            for name, intent in self.registered_intents:
-                if name == key:
-                    to_return = intent
-                    break
-        if to_return is None:
-            with self._iterator_lock:
-                for name, intent in self.detached_intents:
-                    if name == key:
-                        to_return = intent
-                        break
-        return to_return
+            for intents in (self.registered_intents, self.detached_intents):
+                for name, intent in intents:
+                    if name == key and intent is not None:
+                        return intent
+        return None
 
     def __iter__(self):
         return iter(self.registered_intents)
 
     def __contains__(self, val):
-        return val in [i[0] for i in self.registered_intents]
+        return any(i[0] == val for i in self.registered_intents)
 
     # -- backward-compat facade: thin delegates to self._adapt/self._padatious --
 

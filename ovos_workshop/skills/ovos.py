@@ -113,6 +113,9 @@ def _is_typed_entry(entry: Any) -> bool:
 #: Set after the first naive scheduling datetime logs its warning (one per process).
 _NAIVE_WHEN_WARNED = False
 
+#: what `remove_accents_and_punct` strips, besides accents
+_PUNCTUATION = frozenset(string.punctuation) - {"{", "}"}
+
 
 class OVOSSkill:
     """
@@ -332,22 +335,14 @@ class OVOSSkill:
 
     def can_stop(self, message: Message) -> bool:
         """
-        Determine whether the skill can be stopped at the current moment.
+        Override to say whether the skill is doing something that can be
+        stopped. When True, OVOS calls self.stop() on a stop command.
 
-        If this method returns True, OVOS will call self.stop() when the user
-        issues a command to stop the current activity.
-
-        TIP: you can use SessionManager.get(message) if the skill is session aware
-
-        Args:
-            message (Message): The message context triggering the check.
-
-        Returns:
-            bool: True if the skill is currently performing an action that can be stopped; False otherwise.
+        A session aware skill can use SessionManager.get(message).
         """
         if self._stop_is_implemented:
             raise NotImplementedError("All skills that implement self.stop or self.stop_session must also implement self.can_stop.")
-        return False # if there isnt a stop method, we can be more lenient and not require can_stop to be implemented
+        return False
 
     # safe skill_id/bus wrapper properties
     @property
@@ -493,7 +488,6 @@ class OVOSSkill:
         not be registered. Call `bind` to connect a new MessageBusClient.
         @param value: new MessageBusClient object
         """
-        from ovos_bus_client import MessageBusClient
         from ovos_utils.fakebus import FakeBus
         if isinstance(value, (MessageBusClient, FakeBus)):
             self._bus = value
@@ -572,10 +566,8 @@ class OVOSSkill:
         Get the current language as a BCP-47 language code.
         This info may come from Session, eg, injected by a voice satellite
         """
-        lang = self.core_lang
         message = dig_for_message()
-        if message:
-            lang = get_message_lang(message)
+        lang = get_message_lang(message) if message else self.core_lang
         return standardize_lang(lang)
 
     @property
@@ -593,8 +585,9 @@ class OVOSSkill:
         to `core_lang`. A skill may override this method to specify which
         languages intents are registered in.
         """
+        core_lang = self.core_lang
         return [standardize_lang(lang) for lang in self.config_core.get('secondary_langs', [])
-                if lang != self.core_lang]
+                if lang != core_lang]
 
     @property
     def native_langs(self) -> List[str]:
@@ -603,8 +596,9 @@ class OVOSSkill:
         and explicitly supported). This is equivalent to normalized
         secondary_langs + core_lang.
         """
+        core_lang = self.core_lang
         valid = set([standardize_lang(lang) for lang in self.secondary_langs
-                     if lang != self.core_lang] + [self.core_lang])
+                     if lang != core_lang] + [core_lang])
         return list(valid)
 
     @property
@@ -1080,16 +1074,10 @@ class OVOSSkill:
             LOG.debug(f"no common query callback registered for: {self.skill_id}")
             return  # nothing to do
 
-        # Inspect the callback signature
-        callback_signature = signature(self._cq_callback)
-        params = callback_signature.parameters
-
-        # Check if the first parameter is 'self' (indicating it's an instance method)
-        if len(params) > 0 and list(params.keys())[0] == 'self':
-            # Instance method: pass 'self' as the first argument
+        # the decorator stores the plain function: a method still needs self
+        if next(iter(signature(self._cq_callback).parameters), None) == 'self':
             self._cq_callback(self, message.data["phrase"], answer, lang)
         else:
-            # Static method or function: don't pass 'self'
             self._cq_callback(message.data["phrase"], answer, lang)
 
     def _emit_common_query_response(self, message: Message, data: dict):
@@ -1485,16 +1473,11 @@ class OVOSSkill:
             handler (func): function to register with intent
             requires_context: OVOS-CONTEXT-1 §6 gating declaration - each
                               entry a bare key string or a
-                              {"key":..., "scope":...} mapping. Carried on
-                              both file-intent and adapt-intent
-                              registration payloads; adapt has no
-                              OVOS-CONTEXT-1-aware matcher of its own, but
-                              per §6 "an engine that does not implement
-                              OVOS-CONTEXT-1 ignores them and matches as
-                              if absent"
+                              {"key":..., "scope":...} mapping. It is on
+                              every registration payload; an engine that
+                              does not implement OVOS-CONTEXT-1 ignores it
             excludes_context: OVOS-CONTEXT-1 §6.1 gating declaration, same
-                              entry shape and carry-through as
-                              requires_context
+                              entry shape as requires_context
             required_slots: OVOS-INTENT-3 §5.3 required slot names, for a
                             padatious intent file only
         """
@@ -1909,49 +1892,25 @@ class OVOSSkill:
     def _on_event_start(self, message: Message, handler_info: str,
                         skill_data: dict, activation: Optional[bool] = None):
         """
-        Indicate that the skill handler is starting.
+        Emit ``mycroft.skill.handler.start`` when ``handler_info`` is set.
 
-        Emits ``mycroft.skill.handler.start`` (when ``handler_info`` is set).
-
-        .. note::
-           ``mycroft.skill.handler.{start,complete,error}`` are an **internal
-           ovos-workshop → ovos-core synchronization signal** — workshop's way
-           of reporting "I started / ended / errored" running a handler. They
-           are **explicitly NOT part of any OVOS specification**; they are an
-           implementation detail that exists only because skills (ovos-workshop)
-           run in a **separate process** from the orchestrator (ovos-core). If
-           core manipulated skill objects directly, in-process, this bus
-           round-trip would not be needed.
-
-           ovos-core consumes these as a private *done-signal* to emit the
-           authoritative PIPELINE-1 §8 handler-lifecycle trio
-           (``ovos.intent.handler.{start,complete,error}``). The legacy
-           ``mycroft.skill.handler.*`` names are permanently ovos-workshop
-           event-wrapper signals and do **not** bridge to the spec namespace
-           (ovos-spec-tools MIGRATION_MAP deliberately excludes the trio).
-
-        activation  (bool, optional): activate skill if True,
-                                      deactivate if False,
-                                      do nothing if None
+        ``mycroft.skill.handler.{start,complete,error}`` are a private
+        ovos-workshop to ovos-core done-signal, not part of an OVOS
+        specification. ovos-core emits the PIPELINE-1 §8
+        ``ovos.intent.handler.{start,complete,error}`` trio from them, and
+        the two namespaces do not bridge.
         """
         if handler_info:
-            # internal workshop->core done-signal (see docstring); NOT a spec
-            # topic -> emits mycroft.skill.handler.start. Delegated to the
-            # shared ovos-bus-client HandlerLifecycle util (DRY; same topic,
-            # payload and context["skill_id"] as before).
             HandlerLifecycle(self.bus, message, skill_id=self.skill_id,
                              data=skill_data, handler_info=handler_info).start()
 
     def _on_event_end(self, message: Message, handler_info: str,
                       skill_data: dict, is_intent: bool = False):
         """
-        Store settings (if changed) and indicate that the skill handler has
-        completed.
+        Emit ``mycroft.skill.handler.complete`` (see `_on_event_start`) and
+        store the settings if they changed.
         """
         if handler_info:
-            # internal workshop->core done-signal (see _on_event_start); NOT a
-            # spec topic -> emits mycroft.skill.handler.complete. Delegated to
-            # the shared HandlerLifecycle util (same topic/payload/context).
             HandlerLifecycle(self.bus, message, skill_id=self.skill_id,
                              data=skill_data, handler_info=handler_info).complete()
         # PIPELINE-1 §9.5: the orchestrator owns the end marker; skills never emit it.
@@ -1996,14 +1955,9 @@ class OVOSSkill:
             intent_parser: Intent object to parse utterance for the handler.
             handler (func): function to register with intent
             requires_context: OVOS-CONTEXT-1 §6 gating declaration. Adapt
-                              does not itself gate on it (it has no
-                              OVOS-CONTEXT-1-aware matcher), but the
-                              declaration still rides the registration
-                              payload per CONTEXT-1 §6: "an engine that
-                              does not implement OVOS-CONTEXT-1 ignores
-                              them and matches as if absent."
-            excludes_context: OVOS-CONTEXT-1 §6.1 gating declaration, same
-                              carry-through as requires_context
+                              does not gate on it, but it is on the
+                              registration payload.
+            excludes_context: OVOS-CONTEXT-1 §6.1 gating declaration
         """
         if hasattr(intent_parser, "build"):
             try:
@@ -2011,11 +1965,9 @@ class OVOSSkill:
             except Exception as e:
                 LOG.warning(f"Failed to build intent parser {intent_parser}: {e}")
 
-        # Default to the handler's function name if none given
         is_anonymous = not intent_parser.name
         name = intent_parser.name or handler.__name__
         if is_anonymous:
-            # Find a good name
             original_name = name
             nbr = 0
             while name in self.intent_service.intent_names:
@@ -2724,22 +2676,18 @@ class OVOSSkill:
     @staticmethod
     def _normalize_with_offsets(utt: str) -> Tuple[str, List[int]]:
         """
-        Apply the same accent/punctuation stripping as
-        `remove_accents_and_punct`, but keep a per-character map back to the
-        original string so match spans found in the normalized text can be
-        translated back to offsets into `utt`.
+        Strip accents and punctuation as `remove_accents_and_punct` does.
 
         Returns:
             Tuple[str, List[int]]: the normalized string, and a list where
                                    `idx_map[j]` is the index in the original
                                    `utt` that produced normalized char `j`.
         """
-        rm_chars = set(c for c in string.punctuation if c not in ("{", "}"))
         out_chars = []
         idx_map = []
         for i, ch in enumerate(utt):
             for c in unicodedata.normalize('NFD', ch):
-                if unicodedata.category(c) == 'Mn' or c in rm_chars:
+                if unicodedata.category(c) == 'Mn' or c in _PUNCTUATION:
                     continue
                 out_chars.append(c)
                 idx_map.append(i)
@@ -2884,15 +2832,12 @@ class OVOSSkill:
                                            spoken to inform the user whenever
                                            an exception happens inside the handler
             activation  (bool, optional): activate skill if True, deactivate if False, do nothing if None
-            intent_name (string, optional): rides in the framework done-signal
-                                   payload's ``intent_name`` field. ovos-core's
-                                   dispatcher (``_resolve_entry``) reads it to
-                                   disambiguate which in-flight dispatch for
-                                   this ``skill_id`` a done-signal concludes,
-                                   needed whenever more than one dispatch to
-                                   the same skill can be in flight at once
-                                   (eg. a targeted `<skill_id>:stop` racing an
-                                   already-running intent handler).
+            intent_name (string, optional): the ``intent_name`` field of the
+                                   done-signal payload. It tells ovos-core
+                                   which in-flight dispatch to this skill a
+                                   done-signal concludes (eg. a targeted
+                                   `<skill_id>:stop` while an intent handler
+                                   runs).
         """
         skill_data = {'name': get_handler_name(handler)}
         if intent_name:

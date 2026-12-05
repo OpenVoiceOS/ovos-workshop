@@ -118,8 +118,6 @@ def intent_handler(intent_parser: object, voc_blacklist: Optional[List[str]] = N
                          f"intent, not to {intent_parser!r}")
 
     def real_decorator(func):
-        # Store the intent_parser inside the function
-        # This will be used later to call register_intent
         if not hasattr(func, 'intents'):
             func.intents = []
         if not hasattr(func, 'voc_blacklist'):
@@ -167,7 +165,6 @@ def skill_api_method(func: callable):
     created for interaction with the skill.
     @param func: API method to expose
     """
-    # tag the method by adding an api_method member to it
     if not hasattr(func, 'api_method') and hasattr(func, '__name__'):
         func.api_method = True
     return func
@@ -183,7 +180,6 @@ def common_query(callback: Optional[CQCallback] = None):
     """
 
     def real_decorator(func):
-        # mark the method as a common_query handler
         func.common_query = True
         func.cq_callback = callback
         return func
@@ -206,8 +202,6 @@ def conversational_intent(intent_file):
     """
 
     def real_decorator(func):
-        # Store the intent_file inside the function
-        # This will be used later to train intents
         if not hasattr(func, 'converse_intents'):
             func.converse_intents = []
         func.converse_intents.append(intent_file)

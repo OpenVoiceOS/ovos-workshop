@@ -35,22 +35,11 @@ SKILL_MAIN_MODULE = '__init__.py'
 
 def remove_submodule_refs(module_name: str):
     """
-    Ensure submodules are reloaded by removing the refs from sys.modules.
-
-    Python import system puts a reference for each module in the sys.modules
-    dictionary to bypass loading if a module is already in memory. To make
-    sure skills are completely reloaded these references are deleted.
-
-    Args:
-        module_name: name of skill module.
+    Remove the submodules of a skill module from sys.modules, so that a
+    reload of the skill imports them again.
     """
-    submodules = []
     LOG.debug(f'Skill module: {module_name}')
-    # Collect found submodules
-    for m in sys.modules:
-        if m.startswith(module_name + '.'):
-            submodules.append(m)
-    # Remove all references them to in sys.modules
+    submodules = [m for m in sys.modules if m.startswith(module_name + '.')]
     for m in submodules:
         LOG.debug(f'Removing sys.modules ref for {m}')
         del sys.modules[m]
@@ -58,16 +47,11 @@ def remove_submodule_refs(module_name: str):
 
 def load_skill_module(path: str, skill_id: str) -> ModuleType:
     """
-    Load a skill module
-
-    This function handles the differences between python 3.4 and 3.5+ as well
-    as makes sure the module is inserted into the sys.modules dict.
+    Load a skill module and insert it into sys.modules.
 
     Args:
         path: Path to the skill main file (__init__.py)
         skill_id: skill_id used as skill identifier in the module list
-    Returns:
-        loaded skill module
     """
     import importlib.util
     module_name = skill_id.replace('.', '_')
@@ -83,19 +67,12 @@ def load_skill_module(path: str, skill_id: str) -> ModuleType:
 
 def get_skill_class(skill_module: ModuleType) -> Optional[callable]:
     """
-    Find OVOSSkill based class in skill module.
-
-    Arguments:
-        skill_module (module): module to search for Skill class
-
-    Returns:
-        (OVOSSkill): Found subclass of OVOSSkill or None.
+    Find the OVOSSkill subclass in a skill module. A skill plugin (the skill
+    class, or a function that returns the skill) is returned as it is.
     """
     if not skill_module:
         raise ValueError("Expected module and got None")
     if callable(skill_module):
-        # it's a skill plugin
-        # either a func that returns the skill or the skill class itself
         return skill_module
 
     candidates = []
@@ -146,16 +123,10 @@ class SkillLoader:
 
     @property
     def loaded(self) -> bool:
-        """
-        Return True if skill is loaded
-        """
         return self._loaded
 
     @loaded.setter
     def loaded(self, val: bool):
-        """
-        Set the skill loaded state
-        """
         self._loaded = val
 
     @property
@@ -170,15 +141,13 @@ class SkillLoader:
 
     @skill_directory.setter
     def skill_directory(self, val: str):
-        """
-        Set (override) the skill directory
-        """
         self._skill_directory = val
 
     @property
     def skill_id(self) -> Optional[str]:
         """
-        Return the skill's reported Skill ID
+        The given skill ID, else the one of the instance, else the name of
+        the skill directory
         """
         skill_id = self._skill_id
         if self.instance and not skill_id:
@@ -189,15 +158,13 @@ class SkillLoader:
 
     @skill_id.setter
     def skill_id(self, val: str):
-        """
-        Set (override) the skill ID
-        """
         self._skill_id = val
 
     @property
     def skill_class(self) -> Optional[callable]:
         """
-        Get the skill's class
+        The given skill class, else the class of the instance, else the one
+        found in the skill module
         """
         skill_class = self._skill_class
         if self.instance and not skill_class:
@@ -208,16 +175,10 @@ class SkillLoader:
 
     @skill_class.setter
     def skill_class(self, val: callable):
-        """
-        Set (override) the skill class
-        """
         self._skill_class = val
 
     @property
     def runtime_requirements(self) -> RuntimeRequirements:
-        """
-        Return the skill's runtime requirements
-        """
         if not self.skill_class or not hasattr(self.skill_class,
                                                "runtime_requirements"):
             return RuntimeRequirements()
@@ -225,20 +186,11 @@ class SkillLoader:
 
     @property
     def is_blacklisted(self) -> bool:
-        """
-        Return true if the skill is blacklisted in configuration
-        """
         blacklist = self.config['skills'].get('blacklisted_skills') or []
-        if self.skill_id in blacklist:
-            return True
-        else:
-            return False
+        return self.skill_id in blacklist
 
     @property
     def reload_allowed(self) -> bool:
-        """
-        Return true if the skill can be reloaded
-        """
         return self.active and (self.instance is None or
                                 self.instance.reload_skill)
 
@@ -266,7 +218,8 @@ class SkillLoader:
 
     def _unload(self):
         """
-        Performs cleanup by stopping file watchers, emitting a skill shutdown event, and shutting down the skill instance.
+        Stop the file watcher, emit `mycroft.skills.shutdown` and shut down
+        the skill instance.
         """
         if self._watchdog:
             self._watchdog.shutdown()
@@ -278,9 +231,6 @@ class SkillLoader:
         self._execute_instance_shutdown()
 
     def unload(self):
-        """
-        Shuts down and unloads the skill instance if it is currently loaded.
-        """
         if self.instance:
             self._execute_instance_shutdown()
 
@@ -300,9 +250,8 @@ class SkillLoader:
 
     def _execute_instance_shutdown(self):
         """
-        Invokes shutdown routines on the current skill instance and handles any exceptions.
-        
-        Calls both `shutdown()` and `default_shutdown()` methods on the skill instance if present, logging any exceptions that occur. Cleans up the instance reference after shutdown.
+        Call `shutdown()` and `default_shutdown()` on the skill instance, log
+        their exceptions, and drop the instance.
         """
         if self.instance:
             try:
@@ -314,7 +263,6 @@ class SkillLoader:
             except Exception as e:
                 LOG.exception(f'An error occurred while running skill default_shutdown '
                               f'{self.skill_id}: {e}')
-        del self.instance
         self.instance = None
 
     def _load(self) -> bool:
@@ -336,18 +284,12 @@ class SkillLoader:
         return self.loaded
 
     def _start_filewatcher(self):
-        """
-        Start a FileWatcher if one isn't already active
-        """
         if not self._watchdog:
             self._watchdog = FileWatcher([self.skill_directory],
                                          callback=self._handle_filechange,
                                          recursive=True)
 
     def _handle_filechange(self, path: str):
-        """
-        Handle a file change notification by reloading the skill
-        """
         LOG.info(f'Skill change detected! {path}')
         try:
             if self.reload_allowed:
@@ -363,59 +305,40 @@ class SkillLoader:
             LOG.error("Unloaded skill as well as possible")
 
     def _prepare_for_load(self):
-        """
-        Prepare SkillLoader for skill load
-        """
         self.load_attempted = True
         self.instance = None
 
     def _skip_load(self):
-        """
-        Log a warning when requested skill load is skipped
-        """
         LOG.info(f'Skill {self.skill_id} is blacklisted - '
                  f'it will not be loaded')
 
     def _load_skill_source(self) -> ModuleType:
         """
-        Loads the main skill module from the skill directory using Python's import system.
-        
-        Returns:
-            ModuleType: The loaded skill module.
-        
-        Raises:
-            FileNotFoundError: If the main skill file does not exist in the skill directory.
+        Load the main module of the skill directory.
+
+        @return: the module, or None when its import raises
+        @raise FileNotFoundError: the skill directory has no main module
         """
         main_file_path = os.path.join(self.skill_directory, SKILL_MAIN_MODULE)
-        skill_module = None
         if not os.path.exists(main_file_path):
             raise FileNotFoundError(f"Failed to load '{self.skill_id}' - expected file: {main_file_path}")
-        else:
-            try:
-                skill_module = load_skill_module(main_file_path, self.skill_id)
-            except Exception as e:
-                LOG.exception(f'Failed to load skill: {self.skill_id} ({e})')
-        return skill_module
+        try:
+            return load_skill_module(main_file_path, self.skill_id)
+        except Exception as e:
+            LOG.exception(f'Failed to load skill: {self.skill_id} ({e})')
+            return None
 
     def _create_skill_instance(self, skill_module: Optional[ModuleType] = None) -> bool:
         """
-        Instantiate the skill class.
-       
-        Attempts to create the skill instance from the provided module or the loader's skill module. If a suitable skill class is found, it is instantiated with the message bus and skill ID. Returns True if the skill instance was created successfully, otherwise False.
-       
-        Parameters:
-           skill_module (ModuleType, optional): The module from which to load the skill class or creation function.
-       
-        Returns:
-           bool: True if the skill instance was created successfully, False otherwise.
+        Instantiate the skill class of `skill_module`, of the loader's skill
+        module, or the explicitly provided one.
+
+        @return: True if the skill instance was created
         """
         skill_module = skill_module or self.skill_module
         if skill_module:
             LOG.debug(f"extracting skill class from: '{skill_module}'")
             skill_class = get_skill_class(skill_module)
-        elif not self.skill_class and self.skill_module:
-            LOG.debug(f"extracting skill class from: '{self.skill_module}'")
-            skill_class = get_skill_class(self.skill_module)
         else:
             LOG.debug(f"explicitly provided skill class: '{self.skill_class}'")
             skill_class = self.skill_class
@@ -588,9 +511,8 @@ class SkillContainer:
 
     def run(self):
         """
-        Connects to the core message bus and runs the skill container until interrupted.
-        
-        Runs the main event loop, waiting for an exit signal or keyboard interruption. Upon exit, ensures the skill is properly unloaded.
+        Connect to the message bus, wait for an exit signal, then unload the
+        skill.
         """
         self._connect_to_core()
         try:
@@ -600,25 +522,16 @@ class SkillContainer:
         self.unload()
 
     def unload(self):
-        """
-        Deactivates and unloads the skill if a skill loader is present.
-        """
         if self.skill_loader:
             self.skill_loader.deactivate()
             self.skill_loader._unload()
 
     def __del__(self):
-        """
-        Ensures the skill is properly unloaded when the SkillContainer is destroyed.
-        """
         self.unload()
 
     def _launch_plugin_skill(self):
         """
-        Launches the skill plugin corresponding to this SkillContainer's skill ID.
-        
-        Raises:
-            ValueError: If the skill ID does not match any available skill plugin.
+        @raise ValueError: no installed skill plugin has this skill ID
         """
         plugins = find_skill_plugins()
         if self.skill_id not in plugins:
@@ -631,9 +544,6 @@ class SkillContainer:
             LOG.exception(f'Load of skill {self.skill_id} failed! {e}')
 
     def _launch_standalone_skill(self):
-        """
-        Launch a local skill associated with this SkillContainer instance.
-        """
         self.skill_loader = SkillLoader(self.bus, self.skill_directory,
                                         skill_id=self.skill_id)
         try:
