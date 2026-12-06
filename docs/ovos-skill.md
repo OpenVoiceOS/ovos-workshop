@@ -121,7 +121,7 @@ answer = self.ask_yesno("Do you want to continue?")   # returns "yes" / "no" / N
 choice = self.ask_selection(["A", "B", "C"], "Pick one")
 ```
 
-`get_response` suspends the converse channel for this skill until the user responds or a timeout is hit. Raise `AbortQuestion` to cancel gracefully.
+`get_response` suspends the converse channel for this skill until the user responds or a timeout is hit. It waits in the calling thread (no thread of its own); a stop (`<skill_id>.stop`, `ovos.stop`) or `mycroft.skills.abort_question` in the same session ends the wait and it returns `None`.
 
 `ask_yesno` and `ask_selection` are backed by pluggable engine plugins. The active plugin can be set per-skill via `settings.json` (`ask_yesno_plugin`, `ask_selection_plugin`) or system-wide in `mycroft.conf` under the `skills` block. Defaults are `ovos-yes-no-plugin` and `ovos-option-matcher-fuzzy-plugin`, both installed as runtime dependencies. See [skill-interaction.md](skill-interaction.md) for full configuration reference.
 

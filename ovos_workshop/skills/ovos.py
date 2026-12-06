@@ -237,8 +237,11 @@ class OVOSSkill:
         self._cq_handler = None
         self._cq_callback = None
 
+        # get_response() state, per session_id: [] while waiting, the
+        # utterances once answered, None once aborted (stop/abort_question)
         self.__responses = {}
-        self.__validated_responses = {}
+        # wakes the get_response() waiting for that session
+        self.__response_events: Dict[str, Event] = {}
         self._threads = []  # for killable events decorator
         self._stop_ping_lock = RLock()
         self._stop_ping_rounds: List[Tuple[str, str]] = []
@@ -1211,6 +1214,10 @@ class OVOSSkill:
         # Pre-spec cores emit only the per-skill twin; they get the same answer.
         self.add_event(f"{self.skill_id}.stop.ping", self._handle_stop_ack, speak_errors=False)
         self.add_event(f"{self.skill_id}.converse.get_response", self.__handle_get_response, speak_errors=False)
+        # end a waiting get_response() (formerly a killable thread listening for these)
+        self.add_event("mycroft.skills.abort_question", self.__handle_abort_question, speak_errors=False)
+        self.add_event(f"{self.skill_id}.stop", self.__handle_stop_get_response, speak_errors=False)
+        self.add_event("ovos.stop", self.__handle_stop_get_response, speak_errors=False)
         # A plain skill cannot converse, but ovos-core polls every dispatched skill and waits for ALL of them (up
         # to 0.5 s per utterance). Until ovos-workshop #339 every skill answered "no"; restore that so the round
         # closes at once. ConversationalSkill binds these topics with real answers, so bind only without it.
@@ -1332,7 +1339,7 @@ class OVOSSkill:
             data["error"] = str(e)
             self.log.exception(f'Failed to stop skill: {self.skill_id}: {e}')
         if data["result"]:
-            self.__responses[sess.session_id] = None # abort any ongoing get_response
+            self.__abort_get_response(sess.session_id, message)  # abort any ongoing get_response
         self.bus.emit(message.reply(f"{self.skill_id}.stop.response", data))
 
     def default_shutdown(self):
@@ -2132,22 +2139,50 @@ class OVOSSkill:
         utterances = message.data["utterances"]
         # received get_response
         self.__responses[sess2.session_id] = utterances
+        self.__wake_get_response(sess2.session_id)
 
-    def __get_response(self, session: Session):
-        """Helper to get a response from the user
+    def __wake_get_response(self, session_id: str) -> None:
+        event = self.__response_events.get(session_id)
+        if event is not None:
+            event.set()
 
-        this method is unsafe and contains a race condition for
-         multiple simultaneous queries in ovos-core < 0.0.8
+    def __abort_get_response(self, session_id: str, message: Optional[Message] = None) -> None:
+        """End the get_response() waiting for this session (if any): it returns None."""
+        if self.__responses.get(session_id) is None:
+            return  # nothing waiting (or already aborted)
+        LOG.debug(f"aborting get_response for session: {session_id}")
+        self.__responses[session_id] = None
+        self.__wake_get_response(session_id)
+        message = message or dig_for_message() or Message("")
+        self.bus.emit(message.forward(f"{self.skill_id}.get_response.killed"))
+
+    def __handle_abort_question(self, message: Message) -> None:
+        """mycroft.skills.abort_question: end a waiting get_response() of this
+        skill (data.skill_id, when given, must be this skill) in that session."""
+        skill_id = message.data.get("skill_id", "")
+        if skill_id and skill_id != self.skill_id:
+            return
+        self.__abort_get_response(SessionManager.get(message).session_id, message)
+
+    def __handle_stop_get_response(self, message: Message) -> None:
+        """<skill_id>.stop and ovos.stop: a stop in that session ends a waiting get_response()."""
+        self.__abort_get_response(SessionManager.get(message).session_id, message)
+
+    def __get_response(self, session: Session) -> Optional[list]:
+        """Wait for the user's next utterance in this session.
+
+        Waits in the calling thread on the session's Event, which
+        __handle_get_response sets when the answer comes in and
+        __abort_get_response sets on stop. The wait goes in short slices so a
+        @killable_intent handler can still be interrupted while it waits.
 
         Returns:
-            str: user's response or None on a timeout
+            list: the utterances; [] after get_response_timeout seconds with
+                nothing heard; None when aborted
         """
-        srcm = dig_for_message() or Message("", context={"source": "skills",
-                                                         "skill_id": self.skill_id})
-        srcm.context["session"] = session.serialize()
-
-        LOG.debug(f"get_response session: {session.session_id}")
-        ans = []
+        sid = session.session_id
+        LOG.debug(f"get_response session: {sid}")
+        event = self.__response_events.setdefault(sid, Event())
 
         start = time.time()
         timeout = self.config_core.get("skills", {}).get("get_response_timeout", 20)
@@ -2155,7 +2190,7 @@ class OVOSSkill:
         def on_extension(msg):
             nonlocal start
             s = SessionManager.get(msg)
-            if s.session_id == session.session_id:
+            if s.session_id == sid:
                 # this helps with slower voice satellites or in cases of very long responses
                 LOG.debug(f"Extending get_response wait time: {msg.msg_type}")
                 start = time.time()  # reset timer
@@ -2163,22 +2198,24 @@ class OVOSSkill:
         # if we have indications listener is busy, we allow extra time
         self.bus.on("recognizer_loop:record_begin", on_extension)
         self.bus.on("recognizer_loop:record_end", on_extension)
-
-        while time.time() - start <= timeout and not ans:
-            ans = self.__responses[session.session_id]
-            # NOTE: a threading.Event is not used otherwise we can't raise the
-            # AbortEvent exception to kill the thread
-            # this is for compat with killable_intents decorators
-            # a busy loop is needed to be able to raise an exception
-            time.sleep(0.1)
-            if ans is None:
-                # aborted externally (if None)
-                self.log.debug("get_response aborted")
-                break
-
-        self.bus.remove("recognizer_loop:record_begin", on_extension)
-        self.bus.remove("recognizer_loop:record_end", on_extension)
-        return ans
+        try:
+            while True:
+                ans = self.__responses.get(sid)
+                if ans is None:
+                    self.log.debug("get_response aborted")
+                    return None
+                if ans:
+                    return ans
+                remaining = timeout - (time.time() - start)
+                if remaining <= 0:
+                    return []
+                # the answer itself is kept in self.__responses, the event only
+                # wakes this wait: clearing it after waking loses nothing
+                event.wait(min(remaining, 0.1))
+                event.clear()
+        finally:
+            self.bus.remove("recognizer_loop:record_begin", on_extension)
+            self.bus.remove("recognizer_loop:record_end", on_extension)
 
     def get_response(self, dialog: str = '', data: Optional[dict] = None,
                      validator: Optional[Callable[[str], bool]] = None,
@@ -2215,6 +2252,7 @@ class OVOSSkill:
         session.enable_response_mode(self.skill_id)
         message.context["session"] = session.serialize()
         self.__responses[session.session_id] = []
+        self.__response_events.setdefault(session.session_id, Event()).clear()
         self.bus.emit(message.forward("skill.converse.get_response.enable",
                                       {"skill_id": self.skill_id}))
 
@@ -2246,15 +2284,16 @@ class OVOSSkill:
         else:
             self.bus.emit(message.forward('mycroft.mic.listen'))
 
-        # NOTE: self._wait_response launches a killable thread
-        #  the thread waits for a user response for 15 seconds
-        #  if no response it will re-prompt the user up to num_retries
-        # see killable_event decorators for more info
-
-        #  _wait_response contains a loop that gets validated results
-        #  from the killable thread and returns the answer
-        ans = self._wait_response(is_cancel, validator, on_fail_fn,
-                                  num_retries, message)
+        # waits here, in the calling thread, for a user response (up to
+        # get_response_timeout seconds per listening window) and re-prompts
+        # up to num_retries times; stop / abort_question end the wait
+        try:
+            ans = self._wait_response(is_cancel, validator, on_fail_fn,
+                                      num_retries, message)
+        finally:
+            # an answer arriving after this is not for any question
+            self.__responses.pop(session.session_id, None)
+            self.__response_events.pop(session.session_id, None)
 
         session.disable_response_mode(self.skill_id)
         message.context["session"] = session.serialize()
@@ -2268,144 +2307,56 @@ class OVOSSkill:
         """
         Loop until a valid response is received from the user or the retry
         limit is reached.
+
+        Runs in the calling thread: no second thread is started, so it works
+        the same where threads are scarce or emulated (eg. single-threaded
+        WebAssembly), and nothing has to be killed to end it - stop and
+        mycroft.skills.abort_question wake the wait and it returns None.
+
         @param is_cancel: Function that returns `True` if user asked to cancel
         @param validator: Function that returns `True` if user input is valid
         @param on_fail: Function to call if validator returns `False`
-        @param num_retries: Number of times to retry getting a response
+        @param num_retries: Number of times to retry getting a response;
+            -1 listens twice at most
         @returns: User response if validated, else None
         """
-        session = SessionManager.get(message)
-
-        # self.__validated_responses.get(session.session_id) <- set in a killable thread
-        self._real_wait_response(is_cancel, validator, on_fail, num_retries, message)
-
-        # wait for answer from killable thread
-        # NOTE: this loop has no Event to wait on (see TODO below), so it
-        # needs its own hard deadline. Without one, a killable thread that
-        # never finishes (eg. the bus/TTS handshake it is waiting on in
-        # __get_response never completes) blocks the caller forever - see
-        # OpenVoiceOS/ovos-skill-alerts#138 for a captured py-spy stack of
-        # exactly this hang via ask_yesno -> get_response -> _wait_response.
-        # The deadline mirrors the thread's own per-attempt budget: each
-        # retry may speak a reprompt (bounded by the 15s
-        # wait_while_speaking() ceiling used elsewhere in this file) and
-        # then wait up to `get_response_timeout` for a transcription.
-        per_attempt_budget = self.config_core.get("skills", {}).get(
-            "get_response_timeout", 20) + 15
-        max_attempts = (num_retries + 1) if num_retries >= 0 else 2
-        deadline = time.time() + per_attempt_budget * max_attempts
-
-        ans = []
-        while not ans:
-            # TODO: Refactor to Event
-            time.sleep(0.1)
-            ans = self.__validated_responses.get(session.session_id)
-            if ans or ans is None:  # canceled response
-                break
-            if time.time() > deadline:
-                LOG.warning(f"get_response timed out waiting for a result "
-                            f"from the background thread (session: "
-                            f"{session.session_id}); giving up")
-                ans = None
-                break
-
-        if session.session_id in self.__validated_responses:
-            self.__validated_responses.pop(session.session_id)
-
-        if isinstance(ans, list):
-            ans = ans[0]  # TODO handle multiple transcriptions
-
-        return ans
-
-    def _validate_response(self, response: list,
-                           sess: Session,
-                           is_cancel: callable,
-                           validator: callable,
-                           on_fail: callable):
-        reprompt_speak = None
-        ans = response[0]  # TODO handle multiple transcriptions
-
-        # catch user saying 'cancel'
-        if is_cancel(ans):
-            # signal get_response loop to stop
-            self.__responses[sess.session_id] = None
-            # return None in self.get_response
-            self.__validated_responses[sess.session_id] = None
-            return None
-
-        validated = validator(ans)
-        if not validated:
-            reprompt_speak = on_fail(response)
-            self.__responses[sess.session_id] = []  # re-prompt
-        else:
-            # returns the validated value or the response
-            # (backwards compat)
-            self.__validated_responses[sess.session_id] = ans if validated is True else validated
-            # signal get_response loop to stop
-            self.__responses[sess.session_id] = None
-
-        return reprompt_speak
-
-    def _handle_killed_wait_response(self) -> None:
-        """
-        Handle "stop" request when getting a response.
-        """
-        self.__responses = {k: None for k in self.__responses}
-        self.__validated_responses = {k: None for k in self.__validated_responses}
-        message = dig_for_message()
-        self.bus.emit(message.forward(f"{self.skill_id}.get_response.killed"))
-
-    @killable_event("mycroft.skills.abort_question", exc=AbortQuestion,
-                    callback=_handle_killed_wait_response, react_to_stop=True,
-                    check_skill_id=True)
-    def _real_wait_response(self, is_cancel, validator, on_fail, num_retries,
-                            message: Message):
-        """
-
-        runs in a thread, result retrieved via self.__responses[sess.session_id]
-
-        Loop until a valid response is received from the user or the retry
-        limit is reached.
-
-        Arguments:
-            is_cancel (callable): function checking cancel criteria
-            validator (callable): function checking for a valid response
-            on_fail (callable): function handling retries
-
-        """
-        self.bus.emit(message.forward(f"{self.skill_id}.get_response.waiting"))
         sess = SessionManager.get(message)
+        sid = sess.session_id
+        self.bus.emit(message.forward(f"{self.skill_id}.get_response.waiting"))
 
         num_fails = 0
-        self.__validated_responses[sess.session_id] = []
-
         while True:
-
             response = self.__get_response(sess)
-            reprompt = None
 
             if response is None:
-                break  # killed externally
-            elif response:
-                reprompt = self._validate_response(response, sess,
-                                                   is_cancel, validator, on_fail)
-                if reprompt:
-                    # reset counter, user said something and we reformulated the question
-                    num_fails = 0
+                return None  # aborted externally
+
+            if response:
+                ans = response[0]  # TODO handle multiple transcriptions
+                # catch user saying 'cancel'
+                if is_cancel(ans):
+                    return None
+                validated = validator(ans)
+                if validated:
+                    # returns the validated value or the response
+                    # (backwards compat)
+                    return ans if validated is True else validated
+                reprompt = on_fail(response)
+                # reset counter, user said something and we reformulated the question
+                num_fails = 0
             else:
                 # empty response
+                reprompt = None
                 num_fails += 1
                 LOG.debug(f"get_response N fails: {num_fails}")
+                # stop trying, exceeded num_retries (-1: listen twice at most,
+                # as the former background thread's deadline allowed)
+                if num_fails >= (num_retries if num_retries >= 0 else 2):
+                    return None
 
-                # if nothing said, prompt one more time
-                if num_fails >= num_retries and num_retries >= 0:  # stop trying, exceeded num_retries
-                    # signal get_response loop to stop
-                    self.__responses[sess.session_id] = None
-                    # return None in self.get_response
-                    self.__validated_responses[sess.session_id] = None
-
-            if self.__responses.get(sess.session_id) is None:
-                return  # dont prompt
+            if self.__responses.get(sid) is None:
+                return None  # aborted while validating
+            self.__responses[sid] = []  # listen again
 
             # re-prompt user
             if reprompt:
