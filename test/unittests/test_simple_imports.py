@@ -46,6 +46,23 @@ class TestPassiveSkillImport(unittest.TestCase):
         result = skill.converse(["hello"], lang="en-us")
         self.assertFalse(result)
 
+    def test_construction_logs_deprecation_once(self) -> None:
+        from ovos_workshop.skills.passive import PassiveSkill
+        from ovos_utils.fakebus import FakeBus
+        with patch("ovos_workshop.skills.passive.log_deprecation") as log_dep:
+            PassiveSkill(bus=FakeBus(), skill_id="test.passive4")
+        log_dep.assert_called_once()
+        msg = log_dep.call_args.args[0]
+        self.assertIn("PassiveSkill is deprecated", msg)
+        self.assertIn("OVOS-TRANSFORM-1", msg)
+
+    def test_other_skill_does_not_log_passive_deprecation(self) -> None:
+        from ovos_workshop.skills.active import ActiveSkill
+        from ovos_utils.fakebus import FakeBus
+        with patch("ovos_workshop.skills.passive.log_deprecation") as log_dep:
+            ActiveSkill(bus=FakeBus(), skill_id="test.active")
+        log_dep.assert_not_called()
+
 
 class TestSkillsLayersDeprecatedImport(unittest.TestCase):
     """Tests for ovos_workshop/skills/layers.py (deprecated re-export)."""
