@@ -1,5 +1,13 @@
 # Changelog
 
+## [9.10.10a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.10.10a1) (2026-12-06)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.10.9a1...9.10.10a1)
+
+**Merged pull requests:**
+
+- fix\(test\): raise the ovoscope floor of the test extra so Run CodeCov installs a working version [\#777](https://github.com/OpenVoiceOS/ovos-workshop/pull/777) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [9.10.9a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.10.9a1) (2026-12-06)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.10.8a1...9.10.9a1)
@@ -337,10 +345,6 @@
 ## [9.8.5a15](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.8.5a15) (2026-09-22)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.8.5a14...9.8.5a15)
-
-**Merged pull requests:**
-
-- translate\(kab\): update cant\_load\_game.dialog [\#671](https://github.com/OpenVoiceOS/ovos-workshop/pull/671) ([ovos-localize[bot]](https://github.com/apps/ovos-localize))
 
 ## [9.8.5a14](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.8.5a14) (2026-09-21)
 
