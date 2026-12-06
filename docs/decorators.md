@@ -319,7 +319,7 @@ Bus receives "mycroft.skills.abort_execution"
 | `<skill_id>.stop`, with no such audio stop | yes |
 | `ovos.stop` | no |
 
-An orchestrator that sends `ovos.audio.stop` before it dispatches the stop gives both messages the `utterance_id` of the round. A second speech stop after the dispatch would drop the speech that `stop()` or the abort callback says. With an orchestrator that sends no audio stop before the dispatch, the decorator sends the speech stop itself. The audio service handles `ovos.stop` itself. A handler that is not running sends nothing. With `stop_tts=False`, the decorator never sends a speech stop.
+An orchestrator that sends `ovos.audio.stop` before it dispatches the stop gives both messages the `utterance_id` of the round. A second speech stop after the dispatch would drop the speech that `stop()` or the abort callback says. With an orchestrator that sends no audio stop before the dispatch, the decorator sends the speech stop itself. The audio service handles `ovos.stop` itself. The bus client runs handlers on a thread pool, so the decorator can miss an audio stop that arrives less than about a millisecond before the dispatch; it then sends the speech stop. A handler that is not running sends nothing. With `stop_tts=False`, the decorator never sends a speech stop.
 
 ---
 

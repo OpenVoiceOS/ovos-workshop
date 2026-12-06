@@ -94,6 +94,19 @@ class TestKillableStopTts(unittest.TestCase):
         self._assert_killed(skill)
         self.assertEqual(["mycroft.audio.speech.stop"], [m.msg_type for m in stops])
 
+    def test_audio_stop_with_no_utterance_id_does_not_count(self):
+        skill = _Skill()
+        seen = []
+        skill.start()
+        ctx = {"session": SessionManager.get().serialize()}
+        skill.bus.emit(Message("mycroft.audio.speech.stop", context=dict(ctx)))
+        skill.bus.on("message", lambda raw: seen.append(Message.deserialize(raw)))
+        skill.bus.emit(Message(f"{SKILL_ID}.stop", context=dict(ctx)))
+        skill.thread.join(5)
+        self.assertFalse(skill.thread.is_alive())
+        self.assertEqual(["mycroft.audio.speech.stop"],
+                         [m.msg_type for m in skill.speech_stops(seen)])
+
     def test_global_stop_sends_no_speech_stop(self):
         skill, _, stops = _run("ovos.stop")
         self._assert_killed(skill)
