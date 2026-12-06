@@ -267,7 +267,7 @@ def handle_long_task(self, message):
 Mark an intent handler that can be interrupted mid-execution. Spawns the handler in a daemon thread. When the kill message arrives:
 
 1. Optionally emits `mycroft.audio.speech.stop` (if `stop_tts=True` and the audio service did not get a stop already, see below).
-2. Optionally calls `skill.stop()` (if `call_stop=True`).
+2. Optionally calls `skill.stop()` (if `call_stop=True`, and see the stop messages below).
 3. Raises `AbortIntent` in the handler thread.
 4. Calls `callback` if one was provided.
 
@@ -304,10 +304,12 @@ Default parameters:
 Bus receives "mycroft.skills.abort_execution"
   └─► abort() called in main thread
       ├─► forward "mycroft.audio.speech.stop"  (if stop_tts=True and no audio stop came first)
-      ├─► skill.stop()                       (if call_stop=True)
+      ├─► skill.stop()                       (if call_stop=True, not for a stop message, see below)
       ├─► t.raise_exc(AbortIntent)           ← raised inside handler thread
       └─► callback()                         (if provided)
 ```
+
+**Stop messages.** The stop topics are `ovos.stop` and `<skill_id>.stop`. `OVOSSkill` handles both with its own stop handler, which calls `stop()` (or `stop_session()`) and replies with `<skill_id>.stop.response`. For these two topics the decorator does not call `skill.stop()`: the skill's stop handler makes the one call. That handler is a separate bus handler, so `stop()` can run before or after the decorator kills the handler thread and calls `callback`. When `stop_session()` returns true, `stop()` is not called. For a kill message that is not a stop topic, and for a class that is not an `OVOSSkill`, the decorator calls `skill.stop()` as described above.
 
 **Speech stop (`stop_tts`).** When `stop_tts` is true, the decorator forwards one `mycroft.audio.speech.stop` message for the kill message. The forwarded message keeps the session and routing context of the kill message. The decorator sends no speech stop when the audio service already got a stop:
 

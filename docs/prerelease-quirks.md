@@ -9,6 +9,18 @@ This file resets at the next stable release. At that point its contents
 become upgrade notes for the `8.0.0 -> next-stable` jump, and a new, empty
 quirks log starts.
 
+## 9.10.14a1: a stop calls `stop()` once
+
+A `<skill_id>.stop` message, and an `ovos.stop` message, that kills a running
+`@killable_intent` handler called `stop()` two times. The skill's own stop
+handler called it, and the decorator called it again. A `stop()` that speaks a
+confirmation spoke it twice, and the `result` of the stop response depended on
+which call ran first. The stop topics call `stop()` once, from the skill's own
+stop handler, which can run before or after the handler is killed. The
+decorator still calls `stop()` for any other kill message, such as
+`mycroft.skills.abort_execution`. On 8.0.0 the double call exists for
+`<skill_id>.stop` only.
+
 ## 9.10.13a1: `PassiveSkill` is deprecated
 
 Constructing a `PassiveSkill` logs one deprecation message that names the
