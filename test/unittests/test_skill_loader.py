@@ -190,11 +190,16 @@ class TestSkillLoader(unittest.TestCase):
         self.assertEqual(loader.config['skills']['blacklisted_skills'],
                          ['test_skill'])
         loader.skill_id = 'test_skill'
+        # a load that would succeed: only the blacklist can stop it
+        loader._load_skill_source = Mock()
+        loader._create_skill_instance = Mock(return_value=True)
 
         loader.load()
 
         self.assertTrue(loader.load_attempted)
         self.assertFalse(loader.loaded)
+        loader._load_skill_source.assert_not_called()
+        loader._create_skill_instance.assert_not_called()
 
         self.assertListEqual(
             ['mycroft.skills.loading_failure'],
