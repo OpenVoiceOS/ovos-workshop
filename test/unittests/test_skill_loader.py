@@ -22,7 +22,7 @@ from unittest.mock import Mock, patch
 from ovos_utils import classproperty
 from ovos_utils.fakebus import FakeBus
 from ovos_utils.process_utils import RuntimeRequirements
-from ovos_workshop.skill_launcher import SkillLoader
+from ovos_workshop.skill_launcher import PluginSkillLoader, SkillLoader
 
 from ovos_workshop.skills.ovos import OVOSSkill
 
@@ -205,3 +205,25 @@ class TestSkillLoader(unittest.TestCase):
             ['mycroft.skills.loading_failure'],
             [m["type"] for m in bus.msgs]
         )
+
+
+class TestPluginSkillLoader(unittest.TestCase):
+    def test_plugin_skill_load_blacklisted(self):
+        bus = FakeBus()
+        msgs = []
+        bus.on("message", lambda msg: msgs.append(json.loads(msg)["type"]))
+        loader = PluginSkillLoader(bus, 'test_skill')
+        patcher = patch.dict(loader.config['skills'],
+                             {'blacklisted_skills': ['test_skill']})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        skill_class = Mock()
+        loader._create_skill_instance = Mock(return_value=True)
+
+        self.assertFalse(loader.load(skill_class))
+
+        self.assertFalse(loader.loaded)
+        skill_class.assert_not_called()
+        loader._create_skill_instance.assert_not_called()
+        self.assertEqual(msgs, ['mycroft.skills.loading_failure'])
+
