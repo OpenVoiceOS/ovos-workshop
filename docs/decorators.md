@@ -266,7 +266,7 @@ def handle_long_task(self, message):
 `killable_intent` is defined in `ovos_workshop/decorators/killable.py:24`.
 Mark an intent handler that can be interrupted mid-execution. Spawns the handler in a daemon thread. When the kill message arrives:
 
-1. Optionally emits `mycroft.audio.speech.stop` (if `stop_tts=True`).
+1. Optionally emits `mycroft.audio.speech.stop` (if `stop_tts=True` and the kill message is not a stop message, see below).
 2. Optionally calls `skill.stop()` (if `call_stop=True`).
 3. Raises `AbortIntent` in the handler thread.
 4. Calls `callback` if one was provided.
@@ -303,11 +303,22 @@ Default parameters:
 ```
 Bus receives "mycroft.skills.abort_execution"
   └─► abort() called in main thread
-      ├─► emit "mycroft.audio.speech.stop"  (if stop_tts=True)
+      ├─► forward "mycroft.audio.speech.stop"  (if stop_tts=True and the kill message is not a stop)
       ├─► skill.stop()                       (if call_stop=True)
       ├─► t.raise_exc(AbortIntent)           ← raised inside handler thread
       └─► callback()                         (if provided)
 ```
+
+**Speech stop (`stop_tts`).** When `stop_tts` is true, the decorator forwards one `mycroft.audio.speech.stop` message for the kill message. The forwarded message keeps the session and routing context of the kill message. The decorator sends no speech stop when the kill message is itself a stop message:
+
+| Kill message | Speech stop |
+|---|---|
+| `mycroft.skills.abort_execution` | yes |
+| the `msg` argument of the decorator | yes |
+| `<skill_id>.stop` and `<skill_id>:stop` | no |
+| `ovos.stop` and `mycroft.stop` | no |
+
+The orchestrator sends the audio stop before it dispatches `<skill_id>:stop`, and the audio service handles `ovos.stop` itself. A second speech stop after the dispatch would drop the speech that `stop()` or the abort callback says. A handler that is not running sends nothing. With `stop_tts=False`, the decorator never sends a speech stop.
 
 ---
 

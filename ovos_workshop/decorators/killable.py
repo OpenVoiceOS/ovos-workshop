@@ -31,7 +31,8 @@ def killable_intent(msg: str = "mycroft.skills.abort_execution",
     @param callback: Optional function or method to call on termination
     @param react_to_stop: If true, also terminate on `stop` Messages
     @param call_stop: If true, also call `Class.stop` method
-    @param stop_tts: If true, emit message to stop TTS audio playback
+    @param stop_tts: If true, emit message to stop TTS audio playback,
+        unless the kill message is itself a stop message
     """
     return killable_event(msg, AbortIntent, callback, react_to_stop,
                           call_stop, stop_tts)
@@ -50,7 +51,8 @@ def killable_event(msg: str = "mycroft.skills.abort_execution",
     @param callback: Optional function or method to call on termination
     @param react_to_stop: If true, also terminate on `stop` Messages
     @param call_stop: If true, also call `Class.stop` method
-    @param stop_tts: If true, emit message to stop TTS audio playback
+    @param stop_tts: If true, emit message to stop TTS audio playback,
+        unless the kill message is itself a stop message
     @param check_skill_id: If true, require skill_id in message.data to match this skill
     """
     # Begin wrapper
@@ -121,8 +123,13 @@ def killable_event(msg: str = "mycroft.skills.abort_execution",
                         LOG.debug(f"ignoring '{msg}' kill event, event targeted to {skill_id}")
                         return
 
-                if stop_tts:
-                    skill.bus.emit(Message("mycroft.audio.speech.stop"))
+                # the audio service already got a stop for these; a second
+                # one would drop what `stop()` says
+                stop_topics = (f"{skill.skill_id}.stop",
+                               f"{skill.skill_id}:stop",
+                               "ovos.stop", "mycroft.stop")
+                if stop_tts and m.msg_type not in stop_topics:
+                    skill.bus.emit(m.forward("mycroft.audio.speech.stop"))
                 if call_stop:
                     # call stop on parent skill
                     skill.stop()
