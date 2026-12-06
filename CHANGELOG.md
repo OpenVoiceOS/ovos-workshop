@@ -1,5 +1,13 @@
 # Changelog
 
+## [9.10.14a2](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.10.14a2) (2026-12-06)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.10.14a1...9.10.14a2)
+
+**Merged pull requests:**
+
+- test: the blacklist test fails when the blacklist check is off [\#794](https://github.com/OpenVoiceOS/ovos-workshop/pull/794) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [9.10.14a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.10.14a1) (2026-12-06)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.10.13a1...9.10.14a1)
@@ -341,10 +349,6 @@
 ## [9.8.9a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.8.9a1) (2026-09-26)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.8.8a2...9.8.9a1)
-
-**Merged pull requests:**
-
-- fix: resolve a nested resource inside the requested language [\#683](https://github.com/OpenVoiceOS/ovos-workshop/pull/683) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
 
 ## [9.8.8a2](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.8.8a2) (2026-09-25)
 
