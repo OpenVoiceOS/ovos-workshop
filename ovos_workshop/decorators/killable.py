@@ -31,7 +31,8 @@ def killable_intent(msg: str = "mycroft.skills.abort_execution",
     @param callback: Optional function or method to call on termination
     @param react_to_stop: If true, also terminate on `stop` Messages
     @param call_stop: If true, also call `Class.stop` method
-    @param stop_tts: If true, emit message to stop TTS audio playback
+    @param stop_tts: If true, emit message to stop TTS audio playback,
+        unless the audio service already got a stop
     """
     return killable_event(msg, AbortIntent, callback, react_to_stop,
                           call_stop, stop_tts)
@@ -50,7 +51,8 @@ def killable_event(msg: str = "mycroft.skills.abort_execution",
     @param callback: Optional function or method to call on termination
     @param react_to_stop: If true, also terminate on `stop` Messages
     @param call_stop: If true, also call `Class.stop` method
-    @param stop_tts: If true, emit message to stop TTS audio playback
+    @param stop_tts: If true, emit message to stop TTS audio playback,
+        unless the audio service already got a stop
     @param check_skill_id: If true, require skill_id in message.data to match this skill
     """
     # Begin wrapper
@@ -95,6 +97,7 @@ def killable_event(msg: str = "mycroft.skills.abort_execution",
                         # dedup entry as the non-migrated `msg`/`<skill_id>.stop`
                         # registrations above and hijack their removal.
                         skill.bus.remove("ovos.stop", on_global_stop)
+                        skill.bus.remove("ovos.audio.stop", on_audio_stop)
                     if t in skill._threads:
                         skill._threads.remove(t)
 
@@ -121,8 +124,18 @@ def killable_event(msg: str = "mycroft.skills.abort_execution",
                         LOG.debug(f"ignoring '{msg}' kill event, event targeted to {skill_id}")
                         return
 
-                if stop_tts:
-                    skill.bus.emit(Message("mycroft.audio.speech.stop"))
+                if m.msg_type == "ovos.stop":
+                    audio_stopped = True  # the audio service stops on it too
+                elif m.msg_type == f"{skill.skill_id}.stop":
+                    # an orchestrator that sends the audio stop before this
+                    # dispatch gave it the same utterance_id
+                    utt_id = m.context.get("utterance_id")
+                    audio_stopped = utt_id is not None and utt_id in audio_stops
+                else:
+                    audio_stopped = False
+                # a second stop would drop what `stop()` says
+                if stop_tts and not audio_stopped:
+                    skill.bus.emit(m.forward("mycroft.audio.speech.stop"))
                 if call_stop:
                     # call stop on parent skill
                     skill.stop()
@@ -157,6 +170,11 @@ def killable_event(msg: str = "mycroft.skills.abort_execution",
             def on_global_stop(m: Message):
                 abort(m)
 
+            audio_stops = set()  # utterance_ids of the audio stops seen
+
+            def on_audio_stop(m: Message):
+                audio_stops.add(m.context.get("utterance_id"))
+
             # save reference to threads so they can be killed later
             if not hasattr(skill, "_threads"):
                 skill._threads = []
@@ -165,6 +183,7 @@ def killable_event(msg: str = "mycroft.skills.abort_execution",
             if react_to_stop:
                 skill.bus.once(skill.skill_id + ".stop", abort)
                 skill.bus.once("ovos.stop", on_global_stop)
+                skill.bus.on("ovos.audio.stop", on_audio_stop)
             t.start()
             return t
 

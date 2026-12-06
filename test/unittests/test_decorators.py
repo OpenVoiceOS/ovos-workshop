@@ -198,7 +198,7 @@ class TestKillableIntents(unittest.TestCase):
         # check that stop method was called
         self.assertTrue(self.skill.instance.stop_called)
 
-        # check that TTS stop message was emmited
+        # no audio stop came before this dispatch: the decorator sends one
         tts_stop = {'type': 'mycroft.audio.speech.stop', 'data': {}}
         self.assertIn(tts_stop, self.bus.emitted_msgs)
 
@@ -234,9 +234,9 @@ class TestKillableIntents(unittest.TestCase):
         # check that stop method was called
         self.assertTrue(self.skill.instance.stop_called)
 
-        # check that TTS stop message was emmited
+        # the audio service stops on ovos.stop itself: no second speech stop
         tts_stop = {'type': 'mycroft.audio.speech.stop', 'data': {}}
-        self.assertIn(tts_stop, self.bus.emitted_msgs)
+        self.assertNotIn(tts_stop, self.bus.emitted_msgs)
 
         # check that cleanup callback was called
         self._assert_spoken('I am dead')
