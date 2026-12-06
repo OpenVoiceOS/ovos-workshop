@@ -14,7 +14,7 @@ quirks log starts.
 A `<skill_id>.stop` message, and an `ovos.stop` message, that kills a running
 `@killable_intent` handler called `stop()` two times. The skill's own stop
 handler called it, and the decorator called it again. A `stop()` that speaks a
-confirmation spoke it twice. The stop topics now call `stop()` once, from the
+confirmation spoke it twice. The stop topics call `stop()` once, from the
 skill's own stop handler. The decorator still calls `stop()` for any other kill
 message, such as `mycroft.skills.abort_execution`. The same applies to 8.0.0.
 
