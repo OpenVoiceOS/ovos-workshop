@@ -309,7 +309,7 @@ Bus receives "mycroft.skills.abort_execution"
       └─► callback()                         (if provided)
 ```
 
-**Stop messages.** The stop topics are `ovos.stop` and `<skill_id>.stop`. `OVOSSkill` handles both with its own stop handler, which calls `stop()` (or `stop_session()`) and replies with `<skill_id>.stop.response`. For these two topics the decorator does not call `skill.stop()`, so `stop()` runs once per stop. For a kill message that is not a stop topic, and for a class that is not an `OVOSSkill`, the decorator calls `skill.stop()` as described above.
+**Stop messages.** The stop topics are `ovos.stop` and `<skill_id>.stop`. `OVOSSkill` handles both with its own stop handler, which calls `stop()` (or `stop_session()`) and replies with `<skill_id>.stop.response`. For these two topics the decorator does not call `skill.stop()`: the skill's stop handler makes the one call. That handler is a separate bus handler, so `stop()` can run before or after the decorator kills the handler thread and calls `callback`. When `stop_session()` returns true, `stop()` is not called. For a kill message that is not a stop topic, and for a class that is not an `OVOSSkill`, the decorator calls `skill.stop()` as described above.
 
 **Speech stop (`stop_tts`).** When `stop_tts` is true, the decorator forwards one `mycroft.audio.speech.stop` message for the kill message. The forwarded message keeps the session and routing context of the kill message. The decorator sends no speech stop when the audio service already got a stop:
 
