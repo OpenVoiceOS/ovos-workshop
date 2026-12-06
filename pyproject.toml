@@ -28,7 +28,7 @@ dependencies = [
 [project.optional-dependencies]
 test = [
     "ovos-core>=2.5.3a1",  # mirrors set_context into OVOS-CONTEXT-1 intent_context so IntentLayers gating matches (test_intent_layers_e2e)
-    "ovoscope>=0.1.0",
+    "ovoscope>=1.7.1a1",  # below 1.6.16a1 get_minicroft forwards wait_for_trained to SkillManager (TypeError); below 1.7.1a1 test_converse_game_e2e fails on the trained-wait
     "ovos-adapt-parser>=1.4.2a1",
     "pytest",
     "pytest-cov",
