@@ -1,5 +1,13 @@
 # Changelog
 
+## [9.10.13a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.10.13a1) (2026-12-06)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.10.12a1...9.10.13a1)
+
+**Merged pull requests:**
+
+- fix: deprecate PassiveSkill [\#788](https://github.com/OpenVoiceOS/ovos-workshop/pull/788) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [9.10.12a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.10.12a1) (2026-12-06)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.10.11a1...9.10.12a1)
