@@ -1192,13 +1192,13 @@ class OVOSSkill:
         """
         Register default messagebus event handlers
         """
-        self.add_event('mycroft.stop', self._handle_session_stop, speak_errors=False)
+        self.add_event(SpecMessage.STOP.value, self._handle_session_stop, speak_errors=False)
         # STOP-1 §4.3: the targeted `<skill_id>:stop` dispatch is a handler
         # dispatch like any other and MUST go through the same
         # mycroft.skill.handler.{start,complete,error} done-signal as every
         # other dispatched handler, so ovos-core's dispatcher can resolve its
         # in-flight entry instead of falling back to the PIPELINE-1 §8.3
-        # timeout. `mycroft.stop` above is the broadcast fallback, not a
+        # timeout. `ovos.stop` above is the broadcast fallback, not a
         # dispatch topic, and keeps no lifecycle signal.
         self.add_event(f"{self.skill_id}.stop", self._handle_session_stop,
                        handler_info='mycroft.skill.handler', is_intent=True,
@@ -2161,8 +2161,8 @@ class OVOSSkill:
                 start = time.time()  # reset timer
 
         # if we have indications listener is busy, we allow extra time
-        self.bus.on("recognizer_loop:record_begin", on_extension)
-        self.bus.on("recognizer_loop:record_end", on_extension)
+        self.bus.on(SpecMessage.LISTENER_RECORD_STARTED.value, on_extension)
+        self.bus.on(SpecMessage.LISTENER_RECORD_ENDED.value, on_extension)
 
         while time.time() - start <= timeout and not ans:
             ans = self.__responses[session.session_id]
@@ -2176,8 +2176,8 @@ class OVOSSkill:
                 self.log.debug("get_response aborted")
                 break
 
-        self.bus.remove("recognizer_loop:record_begin", on_extension)
-        self.bus.remove("recognizer_loop:record_end", on_extension)
+        self.bus.remove(SpecMessage.LISTENER_RECORD_STARTED.value, on_extension)
+        self.bus.remove(SpecMessage.LISTENER_RECORD_ENDED.value, on_extension)
         return ans
 
     def get_response(self, dialog: str = '', data: Optional[dict] = None,
