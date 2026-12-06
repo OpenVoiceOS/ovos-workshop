@@ -1,5 +1,13 @@
 # Changelog
 
+## [9.10.11a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.10.11a1) (2026-12-06)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.10.10a2...9.10.11a1)
+
+**Merged pull requests:**
+
+- fix: no speech stop from a killable handler that a stop killed [\#783](https://github.com/OpenVoiceOS/ovos-workshop/pull/783) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [9.10.10a2](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.10.10a2) (2026-12-06)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.10.10a1...9.10.10a2)
