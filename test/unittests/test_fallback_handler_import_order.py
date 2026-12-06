@@ -46,6 +46,33 @@ class TestFallbackHandlerImportOrder(unittest.TestCase):
         self.check("import ovos_workshop.decorators.fallback_handler as m\n"
                    "fallback_handler = m.fallback_handler\n")
 
+    def test_reload_then_function_from_submodule(self):
+        self.check("import importlib\n"
+                   "import ovos_workshop.decorators.fallback_handler as m\n"
+                   "importlib.reload(m)\n"
+                   "from ovos_workshop.decorators.fallback_handler "
+                   "import fallback_handler\n")
+
+    def test_double_reload(self):
+        self.check("import importlib\n"
+                   "import ovos_workshop.decorators.fallback_handler as m\n"
+                   "importlib.reload(m)\nimportlib.reload(m)\n"
+                   "from ovos_workshop.decorators.fallback_handler "
+                   "import fallback_handler\n")
+
+    def test_reload_then_package_name(self):
+        self.check("import importlib\n"
+                   "import ovos_workshop.decorators.fallback_handler as m\n"
+                   "importlib.reload(m)\n"
+                   "from ovos_workshop.decorators import fallback_handler\n")
+
+    def test_signature_shows_priority(self):
+        self.check("import inspect\n"
+                   "import ovos_workshop.decorators.fallback_handler\n"
+                   "from ovos_workshop.decorators import fallback_handler\n"
+                   "assert 'priority' in inspect.signature("
+                   "fallback_handler).parameters\n")
+
 
 if __name__ == "__main__":
     unittest.main()

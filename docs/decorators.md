@@ -139,7 +139,7 @@ def handle_help_in_converse(self, message): ...
 
 ### `@fallback_handler`
 
-`fallback_handler` is defined in `ovos_workshop/decorators/__init__.py:133`.
+`fallback_handler` is defined in `ovos_workshop/decorators/__init__.py`.
 Register a method as a fallback handler with a given priority (0–100, lower = higher priority).
 
 ```python
