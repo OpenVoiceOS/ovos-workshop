@@ -1,4 +1,4 @@
-"""stop_tts of @killable_intent: no speech stop when a stop message killed the handler."""
+"""stop_tts of @killable_intent: one speech stop for a kill, and none after an audio stop."""
 import threading
 import unittest
 
@@ -41,18 +41,22 @@ class _Skill:
         return [m for m in bus_log if m.msg_type in SPEECH_STOPS]
 
 
-def _run(kill_topic, stop_tts=True, running=True, context=None):
+def _run(kill_topic, stop_tts=True, context=None, audio_stop_utt=None):
+    """Kill a running handler. ``audio_stop_utt``: the utterance_id of an
+    ``ovos.audio.stop`` that the orchestrator sends before the kill message."""
     skill = _Skill(stop_tts)
     seen = []
     skill.bus.on("message", lambda raw: seen.append(Message.deserialize(raw)))
-    if running:
-        skill.start()
-    kill = Message(kill_topic, context=context or
-                   {"session": SessionManager.get().serialize()})
+    skill.start()
+    context = context or {"session": SessionManager.get().serialize()}
+    if audio_stop_utt:
+        skill.bus.emit(Message("ovos.audio.stop",
+                               context={**context, "utterance_id": audio_stop_utt}))
+        seen.clear()
+    kill = Message(kill_topic, context=context)
     skill.bus.emit(kill)
-    if running:
-        skill.thread.join(5)
-        assert skill.callback_ran.wait(5)
+    skill.thread.join(5)
+    assert skill.callback_ran.wait(5)
     return skill, kill, skill.speech_stops(seen)
 
 
@@ -62,17 +66,38 @@ class TestKillableStopTts(unittest.TestCase):
         self.assertTrue(skill.callback_ran.is_set())
         self.assertTrue(skill.stop_called.is_set())
 
-    def test_targeted_stop_sends_no_speech_stop(self):
-        for topic in (f"{SKILL_ID}.stop", f"{SKILL_ID}:stop"):
-            skill, _, stops = _run(topic)
-            self._assert_killed(skill)
-            self.assertEqual([], stops, topic)
+    def _round(self, utt):
+        return {"session": SessionManager.get().serialize(), "utterance_id": utt}
+
+    def test_targeted_stop_after_the_audio_stop_of_its_round_sends_none(self):
+        skill, _, stops = _run(f"{SKILL_ID}.stop", context=self._round("u1"),
+                               audio_stop_utt="u1")
+        self._assert_killed(skill)
+        self.assertEqual([], stops)
+
+    def test_targeted_stop_with_no_audio_stop_forwards_one(self):
+        # an orchestrator that sends the audio stop after the skill confirmed
+        ctx = self._round("u1")
+        skill, kill, stops = _run(f"{SKILL_ID}.stop", context=ctx)
+        self._assert_killed(skill)
+        self.assertEqual(["mycroft.audio.speech.stop"], [m.msg_type for m in stops])
+        self.assertEqual("u1", stops[0].context["utterance_id"])
+
+    def test_audio_stop_of_another_round_does_not_count(self):
+        skill, _, stops = _run(f"{SKILL_ID}.stop", context=self._round("u2"),
+                               audio_stop_utt="u1")
+        self._assert_killed(skill)
+        self.assertEqual(["mycroft.audio.speech.stop"], [m.msg_type for m in stops])
+
+    def test_targeted_stop_with_no_utterance_id_forwards_one(self):
+        skill, _, stops = _run(f"{SKILL_ID}.stop")
+        self._assert_killed(skill)
+        self.assertEqual(["mycroft.audio.speech.stop"], [m.msg_type for m in stops])
 
     def test_global_stop_sends_no_speech_stop(self):
-        for topic in ("ovos.stop", "mycroft.stop"):
-            skill, _, stops = _run(topic)
-            self._assert_killed(skill)
-            self.assertEqual([], stops, topic)
+        skill, _, stops = _run("ovos.stop")
+        self._assert_killed(skill)
+        self.assertEqual([], stops)
 
     def test_abort_execution_forwards_one_speech_stop_with_context(self):
         ctx = {"session": SessionManager.get().serialize(),
@@ -95,15 +120,25 @@ class TestKillableStopTts(unittest.TestCase):
             self._assert_killed(skill)
             self.assertEqual([], stops, topic)
 
-    def test_handler_not_running_sends_nothing(self):
+    def test_finished_handler_sends_nothing_and_leaves_no_listener(self):
+        skill = _Skill()
+        done = threading.Event()
+
+        @killable_intent()
+        def quick(skill_, message):
+            done.set()
+
+        thread = quick(skill, Message("intent"))
+        self.assertTrue(done.wait(5))
+        thread.join(5)
+        seen = []
+        skill.bus.on("message", lambda raw: seen.append(Message.deserialize(raw)))
         for topic in (f"{SKILL_ID}.stop", "ovos.stop",
                       "mycroft.skills.abort_execution"):
-            skill = _Skill()
-            seen = []
-            skill.bus.on("message", lambda raw: seen.append(Message.deserialize(raw)))
             skill.bus.emit(Message(topic))
-            self.assertEqual([], skill.speech_stops(seen), topic)
-            self.assertFalse(skill.stop_called.is_set())
+        self.assertEqual([], skill.speech_stops(seen))
+        self.assertFalse(skill.stop_called.is_set())
+        self.assertEqual([], skill.bus.ee.listeners("ovos.audio.stop"))
 
 
 if __name__ == "__main__":
