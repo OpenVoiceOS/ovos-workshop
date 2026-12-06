@@ -9,6 +9,14 @@ This file resets at the next stable release. At that point its contents
 become upgrade notes for the `8.0.0 -> next-stable` jump, and a new, empty
 quirks log starts.
 
+## 9.10.12a1: `PassiveSkill` is deprecated
+
+Constructing a `PassiveSkill` logs one deprecation message that names the
+skill class, and raises a `DeprecationWarning`. A skill cannot observe an
+utterance through converse. A `PassiveSkill` declines the converse ping, so its
+`converse()` is not called. A component that observes each utterance is an
+utterance transformer plugin (OVOS-TRANSFORM-1).
+
 ## 9.10.4a2: a malformed `.voc` line no longer stops a skill from loading
 
 Every `.intent` and `.blacklist` file a skill loads resolves inline `<name>`

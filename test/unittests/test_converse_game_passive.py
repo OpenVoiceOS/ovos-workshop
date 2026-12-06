@@ -6,6 +6,7 @@ from ovos_bus_client import Message
 from ovos_bus_client.session import Session
 from unittest.mock import patch
 
+import pytest
 from ovos_utils.fakebus import FakeBus
 
 from ovos_workshop.skills.ovos import OVOSSkill
@@ -137,6 +138,7 @@ class TestConversationalGameSkill(ConverseCase):
         self.assertEqual([a.data["skill_id"] for a in activations], [self.skill_id])
 
 
+@pytest.mark.filterwarnings("ignore:.*PassiveSkill is deprecated:DeprecationWarning")
 class TestPassiveSkill(ConverseCase):
     cls = Listener
     skill_id = "passive.test"

@@ -12,7 +12,8 @@ class PassiveSkill(ActiveSkill):
     """Deprecated. Observe utterances with an utterance transformer plugin (OVOS-TRANSFORM-1)."""
 
     def __init__(self, *args, **kwargs):
-        msg = ("PassiveSkill is deprecated: a skill cannot observe an utterance "
+        msg = (f"{type(self).__module__}.{type(self).__qualname__}: "
+               "PassiveSkill is deprecated: a skill cannot observe an utterance "
                "through converse. Use an utterance transformer plugin (OVOS-TRANSFORM-1).")
         log_deprecation(msg, _PASSIVE_REMOVAL_VERSION)
         warnings.warn(msg, DeprecationWarning, stacklevel=2)
