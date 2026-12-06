@@ -124,9 +124,11 @@ def killable_event(msg: str = "mycroft.skills.abort_execution",
                         LOG.debug(f"ignoring '{msg}' kill event, event targeted to {skill_id}")
                         return
 
-                if m.msg_type == "ovos.stop":
+                is_global_stop = m.msg_type == "ovos.stop"
+                is_targeted_stop = m.msg_type == f"{skill.skill_id}.stop"
+                if is_global_stop:
                     audio_stopped = True  # the audio service stops on it too
-                elif m.msg_type == f"{skill.skill_id}.stop":
+                elif is_targeted_stop:
                     # an orchestrator that sends the audio stop before this
                     # dispatch gave it the same utterance_id
                     utt_id = m.context.get("utterance_id")
@@ -136,7 +138,11 @@ def killable_event(msg: str = "mycroft.skills.abort_execution",
                 # a second stop would drop what `stop()` says
                 if stop_tts and not audio_stopped:
                     skill.bus.emit(m.forward("mycroft.audio.speech.stop"))
-                if call_stop:
+                # OVOSSkill has its own handler for both stop topics, and it calls
+                # stop() too; the decorator calls it only for the other kill topics.
+                skill_handles_stop = (is_global_stop or is_targeted_stop) and \
+                    callable(getattr(type(skill), "_handle_session_stop", None))
+                if call_stop and not skill_handles_stop:
                     # call stop on parent skill
                     skill.stop()
 
