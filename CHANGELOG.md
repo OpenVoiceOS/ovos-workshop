@@ -1,5 +1,13 @@
 # Changelog
 
+## [9.10.12a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.10.12a1) (2026-12-06)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.10.11a1...9.10.12a1)
+
+**Merged pull requests:**
+
+- fix: accept ovos-number-parser 1.x [\#784](https://github.com/OpenVoiceOS/ovos-workshop/pull/784) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [9.10.11a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.10.11a1) (2026-12-06)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.10.10a2...9.10.11a1)
@@ -338,10 +346,6 @@
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.8.6a3...9.8.7a1)
 
-**Merged pull requests:**
-
-- fix\(kab\): native word connectors, d and naɣ, not akked and neɣ [\#677](https://github.com/OpenVoiceOS/ovos-workshop/pull/677) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
-
 ## [9.8.6a3](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.8.6a3) (2026-09-23)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.8.6a2...9.8.6a3)
@@ -444,15 +448,15 @@
 
 ## [9.8.0a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.8.0a1) (2026-09-09)
 
-[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.7.4a1...9.8.0a1)
-
-## [9.7.4a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.7.4a1) (2026-09-08)
-
-[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.7.3a1...9.7.4a1)
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.7.3a1...9.8.0a1)
 
 ## [9.7.3a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.7.3a1) (2026-09-08)
 
-[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.7.2a1...9.7.3a1)
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.7.4a1...9.7.3a1)
+
+## [9.7.4a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.7.4a1) (2026-09-08)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.7.2a1...9.7.4a1)
 
 ## [9.7.2a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.7.2a1) (2026-09-08)
 
