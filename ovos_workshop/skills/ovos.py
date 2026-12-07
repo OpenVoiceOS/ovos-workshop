@@ -2249,12 +2249,9 @@ class OVOSSkill:
         data = data or {}
 
         session = SessionManager.get(message)
-        session.enable_response_mode(self.skill_id)
-        message.context["session"] = session.serialize()
         self.__responses[session.session_id] = []
         self.__response_events.setdefault(session.session_id, Event()).clear()
-        self.bus.emit(message.forward("skill.converse.get_response.enable",
-                                      {"skill_id": self.skill_id}))
+        self.__open_response_window(session, message)
 
         def on_fail_default(utterance):
             fail_data = data.copy()
@@ -2299,6 +2296,14 @@ class OVOSSkill:
             message.context["session"] = session.serialize()
             self.bus.emit(message.forward("skill.converse.get_response.disable",
                                           {"skill_id": self.skill_id}))
+
+    def __open_response_window(self, session: Session, message: Message):
+        """Set a fresh response window for this skill in the session and
+        publish it in the context of `message`, which the prompt reads."""
+        session.enable_response_mode(self.skill_id)
+        message.context["session"] = session.serialize()
+        self.bus.emit(message.forward("skill.converse.get_response.enable",
+                                      {"skill_id": self.skill_id}))
 
     def _wait_response(self, is_cancel: callable, validator: callable,
                        on_fail: callable, num_retries: int,
@@ -2355,6 +2360,9 @@ class OVOSSkill:
             if self.__responses.get(sid) is None:
                 return None  # aborted while validating
             self.__responses[sid] = []  # listen again
+
+            # each prompt gets a fresh window (OVOS-CONVERSE-1 section 5.2)
+            self.__open_response_window(sess, message)
 
             # re-prompt user
             if reprompt:
