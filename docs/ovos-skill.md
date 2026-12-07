@@ -175,7 +175,7 @@ This is used by `SkillManager` to defer loading until the required connectivity 
 
 | Event | Description |
 |---|---|
-| `mycroft.stop` | Trigger stop flow |
+| `ovos.stop` | Trigger stop flow. The bus bridge also delivers the legacy `mycroft.stop` |
 | `{skill_id}.stop` | Skill-specific stop |
 | `{skill_id}.stop.ping` | Check if skill can stop |
 | `{skill_id}.converse.get_response` | Feed user response to `get_response` |

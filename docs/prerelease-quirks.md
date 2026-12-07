@@ -9,6 +9,17 @@ This file resets at the next stable release. At that point its contents
 become upgrade notes for the `8.0.0 -> next-stable` jump, and a new, empty
 quirks log starts.
 
+## 9.10.15a1: a skill binds the stop broadcast as `ovos.stop`
+
+`OVOSSkill` and `OVOSCommonPlaybackSkill` bind their global stop handler to
+`ovos.stop`, and the `get_response` wait binds `ovos.listener.record.started`
+and `ovos.listener.record.ended`. 8.0.0 binds the legacy names `mycroft.stop`,
+`recognizer_loop:record_begin` and `recognizer_loop:record_end`. With the
+default bus settings a message on either name reaches the handler one time.
+On 8.0.0 with `OVOS_BUS_EMIT_LEGACY=0` a skill ignores `ovos.stop`.
+With `OVOS_BUS_MODERNIZE=0` a skill does not react to a message that goes out
+on a legacy name only: send the spec name.
+
 ## 9.10.14a1: a stop calls `stop()` once
 
 A `<skill_id>.stop` message, and an `ovos.stop` message, that kills a running
