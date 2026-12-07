@@ -1,5 +1,17 @@
 # Changelog
 
+## [9.10.15a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.10.15a1) (2026-12-07)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.10.14a3...9.10.15a1)
+
+**Fixed bugs:**
+
+- A skill ignores ovos.stop when the legacy mirror is off [\#792](https://github.com/OpenVoiceOS/ovos-workshop/issues/792)
+
+**Merged pull requests:**
+
+- fix: a skill binds the stop broadcast and the record events on the spec topics [\#798](https://github.com/OpenVoiceOS/ovos-workshop/pull/798) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [9.10.14a3](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.10.14a3) (2026-12-06)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.10.14a2...9.10.14a3)
@@ -306,10 +318,6 @@
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.8.14a1...9.8.15a1)
 
-**Merged pull requests:**
-
-- fix: skip bus/settings access in teardown for a never-initialized skill [\#690](https://github.com/OpenVoiceOS/ovos-workshop/pull/690) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
-
 ## [9.8.14a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.8.14a1) (2026-10-04)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.8.13a1...9.8.14a1)
@@ -337,10 +345,6 @@
 ## [9.8.11a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.8.11a1) (2026-10-02)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.8.10a1...9.8.11a1)
-
-**Merged pull requests:**
-
-- fix: OVOSSkill.\_\_del\_\_ masks teardown errors on a half-built skill [\#689](https://github.com/OpenVoiceOS/ovos-workshop/pull/689) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
 
 ## [9.8.10a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.8.10a1) (2026-10-02)
 
@@ -468,15 +472,15 @@
 
 ## [9.8.0a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.8.0a1) (2026-09-09)
 
-[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.7.3a1...9.8.0a1)
-
-## [9.7.3a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.7.3a1) (2026-09-08)
-
-[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.7.4a1...9.7.3a1)
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.7.4a1...9.8.0a1)
 
 ## [9.7.4a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.7.4a1) (2026-09-08)
 
-[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.7.2a1...9.7.4a1)
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.7.3a1...9.7.4a1)
+
+## [9.7.3a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.7.3a1) (2026-09-08)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.7.2a1...9.7.3a1)
 
 ## [9.7.2a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.7.2a1) (2026-09-08)
 
@@ -1488,15 +1492,15 @@
 
 ## [0.0.16a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/0.0.16a1) (2023-12-29)
 
-[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/0.0.15a6...0.0.16a1)
-
-## [0.0.15a6](https://github.com/OpenVoiceOS/ovos-workshop/tree/0.0.15a6) (2023-12-29)
-
-[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/0.0.15...0.0.15a6)
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/0.0.15...0.0.16a1)
 
 ## [0.0.15](https://github.com/OpenVoiceOS/ovos-workshop/tree/0.0.15) (2023-12-29)
 
-[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/0.0.15a5...0.0.15)
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/0.0.15a6...0.0.15)
+
+## [0.0.15a6](https://github.com/OpenVoiceOS/ovos-workshop/tree/0.0.15a6) (2023-12-29)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/0.0.15a5...0.0.15a6)
 
 ## [0.0.15a5](https://github.com/OpenVoiceOS/ovos-workshop/tree/0.0.15a5) (2023-12-29)
 
