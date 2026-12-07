@@ -526,7 +526,11 @@ class OVOSCommonPlaybackSkill(OVOSSkill):
         Handles OCP pause requests by invoking the registered pause handler and updating the player state to PAUSED if successful.
         
         If no pause handler is implemented, logs an error.
+        Does nothing when the skill plays nothing.
         """
+        if not self._playing.is_set():
+            LOG.debug(f"Pause ignored, {self.skill_id} is not playing")
+            return
         self._paused.set()
         if self.__pause_handler:
             params = signature(self.__pause_handler).parameters
@@ -541,7 +545,11 @@ class OVOSCommonPlaybackSkill(OVOSSkill):
     def __handle_ocp_resume(self, message):
         """
         Handles OCP resume requests by invoking the registered resume handler and updating the player state to PLAYING if successful. Logs an error if no resume handler is implemented.
+        Does nothing when the skill plays nothing.
         """
+        if not self._playing.is_set():
+            LOG.debug(f"Resume ignored, {self.skill_id} is not playing")
+            return
         self._paused.clear()
         if self.__resume_handler:
             params = signature(self.__resume_handler).parameters
