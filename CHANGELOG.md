@@ -1,5 +1,13 @@
 # Changelog
 
+## [9.10.17a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.10.17a1) (2026-12-07)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.10.16a1...9.10.17a1)
+
+**Merged pull requests:**
+
+- fix: get\_response waits in the calling thread, on an Event per session [\#802](https://github.com/OpenVoiceOS/ovos-workshop/pull/802) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [9.10.16a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.10.16a1) (2026-12-07)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.10.15a1...9.10.16a1)
@@ -344,10 +352,6 @@
 ## [9.8.12a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.8.12a1) (2026-10-04)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.8.11a1...9.8.12a1)
-
-**Merged pull requests:**
-
-- fix: raise padacioso floor to 2.4.2a1 [\#694](https://github.com/OpenVoiceOS/ovos-workshop/pull/694) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
 
 ## [9.8.11a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.8.11a1) (2026-10-02)
 
