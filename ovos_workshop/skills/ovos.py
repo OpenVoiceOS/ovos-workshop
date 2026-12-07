@@ -1214,7 +1214,7 @@ class OVOSSkill:
         # Pre-spec cores emit only the per-skill twin; they get the same answer.
         self.add_event(f"{self.skill_id}.stop.ping", self._handle_stop_ack, speak_errors=False)
         self.add_event(f"{self.skill_id}.converse.get_response", self.__handle_get_response, speak_errors=False)
-        # end a waiting get_response() (formerly a killable thread listening for these)
+        # these end a waiting get_response()
         self.add_event("mycroft.skills.abort_question", self.__handle_abort_question, speak_errors=False)
         self.add_event(f"{self.skill_id}.stop", self.__handle_stop_get_response, speak_errors=False)
         self.add_event("ovos.stop", self.__handle_stop_get_response, speak_errors=False)
@@ -2278,28 +2278,27 @@ class OVOSSkill:
         on_fail_fn = on_fail if callable(on_fail) else on_fail_default
         validator = validator or validator_default
 
-        # Speak query and wait for user response
-        if dialog:
-            self.speak_dialog(dialog, data, expect_response=True, wait=wait)
-        else:
-            self.bus.emit(message.forward('mycroft.mic.listen'))
-
-        # waits here, in the calling thread, for a user response (up to
-        # get_response_timeout seconds per listening window) and re-prompts
-        # up to num_retries times; stop / abort_question end the wait
         try:
-            ans = self._wait_response(is_cancel, validator, on_fail_fn,
-                                      num_retries, message)
+            # Speak query and wait for user response
+            if dialog:
+                self.speak_dialog(dialog, data, expect_response=True, wait=wait)
+            else:
+                self.bus.emit(message.forward('mycroft.mic.listen'))
+
+            # waits here, in the calling thread, for a user response (up to
+            # get_response_timeout seconds per listening window) and re-prompts
+            # up to num_retries times; stop / abort_question end the wait
+            return self._wait_response(is_cancel, validator, on_fail_fn,
+                                       num_retries, message)
         finally:
-            # an answer arriving after this is not for any question
+            # an answer arriving after this is not for any question, and a
+            # validator that raises must not leave the response window open
             self.__responses.pop(session.session_id, None)
             self.__response_events.pop(session.session_id, None)
-
-        session.disable_response_mode(self.skill_id)
-        message.context["session"] = session.serialize()
-        self.bus.emit(message.forward("skill.converse.get_response.disable",
-                                      {"skill_id": self.skill_id}))
-        return ans
+            session.disable_response_mode(self.skill_id)
+            message.context["session"] = session.serialize()
+            self.bus.emit(message.forward("skill.converse.get_response.disable",
+                                          {"skill_id": self.skill_id}))
 
     def _wait_response(self, is_cancel: callable, validator: callable,
                        on_fail: callable, num_retries: int,
@@ -2349,8 +2348,7 @@ class OVOSSkill:
                 reprompt = None
                 num_fails += 1
                 LOG.debug(f"get_response N fails: {num_fails}")
-                # stop trying, exceeded num_retries (-1: listen twice at most,
-                # as the former background thread's deadline allowed)
+                # stop trying, exceeded num_retries (-1: listen twice at most)
                 if num_fails >= (num_retries if num_retries >= 0 else 2):
                     return None
 

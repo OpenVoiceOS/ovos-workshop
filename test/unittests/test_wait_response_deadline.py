@@ -13,16 +13,11 @@
 # limitations under the License.
 """get_response() waits in the calling thread, on an Event per session.
 
-Field evidence for the deadline: OpenVoiceOS/ovos-skill-alerts#138 "Update 3"
-captured a live py-spy stack showing `ask_yesno -> get_response ->
-_wait_response` blocked forever in `while not ans: time.sleep(0.1)` because
-the killable background thread (`_real_wait_response`) never populated
-`__validated_responses` for the session. There is no background thread any
-more: the listening windows themselves are the deadline.
-
-The other tests cover what the background thread got wrong: an answer that
-arrives after its question must never be handed to the next one, and stop /
-abort_question must end the wait of their own session only.
+The listening windows are the deadline: with no answer, get_response() returns
+None after them (OpenVoiceOS/ovos-skill-alerts#138 "Update 3" shows a caller
+that blocked with no end). An answer that arrives after its question is never
+given to the next one, stop and abort_question end the wait of their own
+session only, and each way out of get_response() closes the response window.
 """
 import threading
 import time
@@ -57,11 +52,10 @@ class TestWaitResponseDeadline(unittest.TestCase):
         msg = Message("test.trigger", {}, _ctx(sid))
         t = threading.Thread(target=lambda: out.setdefault(
             "answer", self.skill.get_response(message=msg, **kwargs)), daemon=True)
+        waiting = threading.Event()
+        self.bus.once(f"{SKILL_ID}.get_response.waiting", lambda m: waiting.set())
         t.start()
-        for _ in range(200):  # until it waits
-            if self.skill._OVOSSkill__responses.get(sid) == []:
-                break
-            time.sleep(0.01)
+        self.assertTrue(waiting.wait(5), "get_response never started to wait")
         return t, out
 
     def _answer(self, utterance, sid="s1"):
@@ -86,6 +80,44 @@ class TestWaitResponseDeadline(unittest.TestCase):
         t.join(5)
         self.assertEqual(out["answer"], "hello")
         self.assertEqual(started, set(), "get_response must not start a thread of its own")
+
+    @pytest.mark.timeout(30)
+    def test_no_state_is_left_after_the_return(self):
+        for sid in ("s1", "s2"):
+            t, out = self._ask(sid, num_retries=0)
+            self._answer("hello", sid)
+            t.join(5)
+            self.assertEqual(out["answer"], "hello")
+        self.assertEqual(self.skill._OVOSSkill__responses, {})
+        self.assertEqual(self.skill._OVOSSkill__response_events, {})
+
+    @pytest.mark.timeout(30)
+    def test_a_validator_that_raises_closes_the_response_window(self):
+        def validator(utterance):
+            raise ValueError(utterance)
+
+        disabled, raised = [], []
+        self.bus.on("skill.converse.get_response.disable", disabled.append)
+        msg = Message("test.trigger", {}, _ctx("s1"))
+
+        def ask():
+            try:
+                self.skill.get_response(message=msg, validator=validator, num_retries=0)
+            except ValueError as e:
+                raised.append(str(e))
+
+        waiting = threading.Event()
+        self.bus.once(f"{SKILL_ID}.get_response.waiting", lambda m: waiting.set())
+        t = threading.Thread(target=ask, daemon=True)
+        t.start()
+        self.assertTrue(waiting.wait(5))
+        self._answer("my answer")
+        t.join(5)
+        self.assertEqual(raised, ["my answer"])
+        self.assertEqual(len(disabled), 1)
+        self.assertEqual(disabled[0].data, {"skill_id": SKILL_ID})
+        self.assertIsNone(disabled[0].context["session"].get("response_mode"))
+        self.assertEqual(self.skill._OVOSSkill__responses, {})
 
     @pytest.mark.timeout(30)
     def test_a_late_answer_is_not_given_to_the_next_question(self):
