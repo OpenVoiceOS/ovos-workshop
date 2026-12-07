@@ -19,9 +19,11 @@ that blocked with no end). An answer that arrives after its question is never
 given to the next one, stop and abort_question end the wait of their own
 session only, and each way out of get_response() closes the response window.
 """
+import itertools
 import threading
 import time
 import unittest
+from unittest import mock
 
 import pytest
 from ovos_bus_client.message import Message
@@ -209,6 +211,98 @@ class TestWaitResponseDeadline(unittest.TestCase):
         t.join(5)
         self.assertEqual(said, ["a number please"])
         self.assertEqual(out["answer"], "7")
+
+
+class TestResponseWindowPerPrompt(unittest.TestCase):
+    """Each prompt of one get_response() call opens its own response window
+    (OVOS-CONVERSE-1 section 5.2), and the re-prompt carries it."""
+
+    def setUp(self):
+        self.bus = FakeBus()
+        self.skill = OVOSSkill(bus=self.bus, skill_id=SKILL_ID)
+        self.skill.config_core = {"skills": {"get_response_timeout": 0.3}}
+        self.enables, self.disables, self.prompts = [], [], []
+        self.bus.on("skill.converse.get_response.enable", self.enables.append)
+        self.bus.on("skill.converse.get_response.disable", self.disables.append)
+        self.bus.on("speak", self.prompts.append)
+        self.bus.on("mycroft.mic.listen", self.prompts.append)
+
+    def _expires_at(self, msg):
+        mode = msg.context["session"]["response_mode"]
+        self.assertEqual(mode["skill_id"], SKILL_ID)
+        return mode["expires_at"]
+
+    def _ask(self, **kwargs):
+        out = {}
+        msg = Message("test.trigger", {}, _ctx("s1"))
+        t = threading.Thread(target=lambda: out.setdefault(
+            "answer", self.skill.get_response(message=msg, **kwargs)), daemon=True)
+        waiting = threading.Event()
+        self.bus.once(f"{SKILL_ID}.get_response.waiting", lambda m: waiting.set())
+        t.start()
+        self.assertTrue(waiting.wait(5))
+        return t, out
+
+    def _answer(self, utterance):
+        self.bus.emit(Message(f"{SKILL_ID}.converse.get_response",
+                              {"utterances": [utterance], "lang": "en-US"}, _ctx("s1")))
+
+    def _wait_for_prompts(self, count):
+        for _ in range(250):
+            if len(self.prompts) >= count and \
+                    self.skill._OVOSSkill__responses.get("s1") == []:
+                return
+            time.sleep(0.01)
+        self.fail(f"expected {count} prompts, saw {len(self.prompts)}")
+
+    @pytest.mark.timeout(30)
+    def test_rejected_answer_reprompts_in_a_fresh_window(self):
+        clock = itertools.count(1000, 100)
+        fake_time = mock.Mock(time=lambda: next(clock))
+        with mock.patch("ovos_bus_client.session.time", fake_time):
+            t, out = self._ask(dialog="first prompt", num_retries=50,
+                               validator=lambda u: u.isdigit(),
+                               on_fail=lambda u: "a number please")
+            self._answer("seven")
+            self._wait_for_prompts(2)
+            self._answer("7")
+            t.join(5)
+        self.assertEqual(out["answer"], "7")
+        self.assertEqual([m.data["utterance"] for m in self.prompts],
+                         ["first prompt", "a number please"])
+        self.assertEqual(len(self.enables), 2)
+        self.assertEqual(len(self.disables), 1)
+        self.assertEqual([self._expires_at(m) for m in self.prompts],
+                         [self._expires_at(m) for m in self.enables])
+        first, second = (self._expires_at(m) for m in self.enables)
+        self.assertGreater(second - first, 0)
+
+    @pytest.mark.timeout(30)
+    def test_silent_window_reprompts_in_a_fresh_window(self):
+        clock = itertools.count(1000, 100)
+        fake_time = mock.Mock(time=lambda: next(clock))
+        with mock.patch("ovos_bus_client.session.time", fake_time):
+            t, out = self._ask()
+            self._wait_for_prompts(2)
+            self._answer("hello")
+            t.join(5)
+        self.assertEqual(out["answer"], "hello")
+        self.assertEqual([m.msg_type for m in self.prompts],
+                         ["mycroft.mic.listen", "mycroft.mic.listen"])
+        self.assertEqual(len(self.enables), 2)
+        self.assertEqual(len(self.disables), 1)
+        self.assertEqual([self._expires_at(m) for m in self.prompts],
+                         [self._expires_at(m) for m in self.enables])
+        self.assertLess(*(self._expires_at(m) for m in self.enables))
+
+    @pytest.mark.timeout(30)
+    def test_one_prompt_opens_and_closes_one_window(self):
+        t, out = self._ask(dialog="only prompt")
+        self._answer("hello")
+        t.join(5)
+        self.assertEqual(out["answer"], "hello")
+        self.assertEqual(len(self.enables), 1)
+        self.assertEqual(len(self.disables), 1)
 
 
 if __name__ == "__main__":
