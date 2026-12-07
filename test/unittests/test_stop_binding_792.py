@@ -68,15 +68,15 @@ class TestStopBinding(unittest.TestCase):
         session = Session("record-session")
         skill._OVOSSkill__responses[session.session_id] = []
         context = {"session": session.serialize()}
-        threading.Timer(0.6, bus.emit,
+        threading.Timer(0.5, bus.emit,
                         (Message("ovos.listener.record.started", context=context),)).start()
-        skill.config_core = {"skills": {"get_response_timeout": 1}}
+        skill.config_core = {"skills": {"get_response_timeout": 3}}
         start = time.monotonic()
         answer = skill._OVOSSkill__get_response(session)
         waited = time.monotonic() - start
         self.assertEqual(answer, [])
-        # 1 s with no event; the event at 0.6 s starts the 1 s again
-        self.assertGreaterEqual(waited, 1.5)
+        # 3 s with no event; the event at 0.5 s starts the 3 s again
+        self.assertGreaterEqual(waited, 3.3)
         self.assertEqual(bus.ee.listeners("ovos.listener.record.started"), [])
         self.assertEqual(bus.ee.listeners("ovos.listener.record.ended"), [])
 
