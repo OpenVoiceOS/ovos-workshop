@@ -169,6 +169,32 @@ class TestWaitResponseDeadline(unittest.TestCase):
             self.assertIsNone(out["answer"], topic)
 
     @pytest.mark.timeout(30)
+    def test_a_stop_while_the_question_is_spoken_ends_it(self):
+        spoken, gate = threading.Event(), threading.Event()
+        self.skill.speak_dialog = lambda *a, **k: (spoken.set(), gate.wait(5))
+        out = {}
+        msg = Message("test.trigger", {}, _ctx("s1"))
+        t = threading.Thread(target=lambda: out.setdefault(
+            "answer", self.skill.get_response("a question", message=msg, num_retries=50)), daemon=True)
+        t.start()
+        self.assertTrue(spoken.wait(5))
+        self.bus.emit(Message("ovos.stop", {}, _ctx("s1")))
+        gate.set()
+        t.join(2)
+        self.assertFalse(t.is_alive(), "the stop was lost")
+        self.assertIsNone(out["answer"])
+
+    @pytest.mark.timeout(30)
+    def test_no_answer_with_the_default_retries_listens_two_times(self):
+        listens = []
+        self.bus.on("mycroft.mic.listen", listens.append)
+        t, out = self._ask()  # num_retries=-1
+        t.join(5)
+        self.assertFalse(t.is_alive(), "get_response did not give up")
+        self.assertIsNone(out["answer"])
+        self.assertEqual(len(listens), 2)
+
+    @pytest.mark.timeout(30)
     def test_invalid_answer_reprompts_then_valid_answer_returns(self):
         said = []
         self.skill.speak = lambda utt, *a, **k: said.append(utt)
