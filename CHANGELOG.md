@@ -1,5 +1,25 @@
 # Changelog
 
+## [9.10.20a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.10.20a1) (2026-12-08)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.10.19a2...9.10.20a1)
+
+**Fixed bugs:**
+
+- A game started through OCP gets no command until one of its intents runs [\#789](https://github.com/OpenVoiceOS/ovos-workshop/issues/789)
+
+**Closed issues:**
+
+- OVOSCommonPlaybackSkill runs the pause and resume handlers of a skill that plays nothing [\#809](https://github.com/OpenVoiceOS/ovos-workshop/issues/809)
+
+**Merged pull requests:**
+
+- fix: a skill that plays nothing ignores a delegated pause or resume [\#810](https://github.com/OpenVoiceOS/ovos-workshop/pull/810) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
+## [9.10.19a2](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.10.19a2) (2026-12-07)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.10.19a1...9.10.19a2)
+
 ## [9.10.19a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.10.19a1) (2026-12-07)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.10.18a1...9.10.19a1)
@@ -244,10 +264,6 @@
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.9.0a1...9.10.0a1)
 
-**Merged pull requests:**
-
-- feat: send an intent's .required keywords on its registration [\#703](https://github.com/OpenVoiceOS/ovos-workshop/pull/703) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
-
 ## [9.9.0a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.9.0a1) (2026-10-28)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.8.20a7...9.9.0a1)
@@ -339,8 +355,6 @@
 - refactor: initialise the vocabulary memo in \_\_init\_\_, no getattr [\#708](https://github.com/OpenVoiceOS/ovos-workshop/pull/708) ([goldyfruit](https://github.com/goldyfruit))
 - perf: send a vocabulary entry once when the keyword registration carries it [\#707](https://github.com/OpenVoiceOS/ovos-workshop/pull/707) ([goldyfruit](https://github.com/goldyfruit))
 - perf: re-check a cached resource tree at most every 2 seconds [\#706](https://github.com/OpenVoiceOS/ovos-workshop/pull/706) ([goldyfruit](https://github.com/goldyfruit))
-- perf: bulk-loaded vocabulary reaches adapt only for the intents that use it [\#705](https://github.com/OpenVoiceOS/ovos-workshop/pull/705) ([goldyfruit](https://github.com/goldyfruit))
-- perf: memoize locale directory listings, resource file lookups and vocabularies [\#704](https://github.com/OpenVoiceOS/ovos-workshop/pull/704) ([goldyfruit](https://github.com/goldyfruit))
 
 ## [9.8.16a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.8.16a1) (2026-10-08)
 
