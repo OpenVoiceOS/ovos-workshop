@@ -480,8 +480,8 @@ OCP (OpenVoiceOS Common Play) decorators are used with `OVOSCommonPlaybackSkill`
 |---|---|---|---|
 | `@ocp_search()` | `is_ocp_search_handler` | Search for playable content. Yield or return `MediaEntry` results. | `ocp.py:5` |
 | `@ocp_play()` | `is_ocp_playback_handler` | Handle a play request (start playback). | `ocp.py:34` |
-| `@ocp_pause()` | `is_ocp_pause_handler` | Handle a pause request. | `ocp.py:82` |
-| `@ocp_resume()` | `is_ocp_resume_handler` | Handle a resume request. | `ocp.py:98` |
+| `@ocp_pause()` | `is_ocp_pause_handler` | Handle a pause request. Runs only while the skill plays. | `ocp.py:82` |
+| `@ocp_resume()` | `is_ocp_resume_handler` | Handle a resume request. Runs only while the skill plays. | `ocp.py:98` |
 | `@ocp_next()` | `is_ocp_next_handler` | Handle skip-forward. | `ocp.py:66` |
 | `@ocp_previous()` | `is_ocp_prev_handler` | Handle skip-backward. | `ocp.py:50` |
 | `@ocp_featured_media()` | `is_ocp_featured_handler` | Provide featured/recommended media for the OCP GUI. | `ocp.py:114` |
