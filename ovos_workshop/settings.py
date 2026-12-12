@@ -16,14 +16,14 @@ def settings2meta(settings, section_name="Skill Settings"):
                 "label": label,
                 "value": str(v).lower()
             })
-        if isinstance(v, str):
+        elif isinstance(v, str):
             fields.append({
                 "name": k,
                 "type": "text",
                 "label": label,
                 "value": v
             })
-        if isinstance(v, int):
+        elif isinstance(v, int):
             fields.append({
                 "name": k,
                 "type": "number",

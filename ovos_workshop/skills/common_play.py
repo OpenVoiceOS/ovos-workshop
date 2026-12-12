@@ -1,17 +1,39 @@
+# Copyright 2026 OpenVoiceOS
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#    http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
 import os
+import warnings
 from inspect import signature
 from threading import Event
 from typing import List, Callable, Optional, Dict
 
 from ovos_bus_client import Message
 from ovos_config.locations import get_xdg_cache_save_path
+from ovos_spec_tools import SpecMessage, standardize_lang
 from ovos_utils import camel_case_split
-from ovos_utils.log import LOG
+from ovos_utils.log import LOG, log_deprecation
 from ovos_workshop.skills.ovos import OVOSSkill
+from ovos_workshop.version import VERSION_MAJOR
+
+# ocp_voc_match predates `voc_match_span`; deprecated shims are removed in
+# the next MAJOR release.
+_OCP_VOC_MATCH_REMOVAL_VERSION = f"{VERSION_MAJOR + 1}.0.0"
 try:
     from ahocorasick_ner import AhocorasickNER
 except ImportError:
     AhocorasickNER = None  # optional dependency
+
+_ner_missing_warned = False
 
 # backwards compat imports, do not delete, skills import from here
 from ovos_workshop.decorators.ocp import ocp_play, ocp_next, ocp_pause, ocp_resume, ocp_search, \
@@ -103,6 +125,8 @@ class OVOSCommonPlaybackSkill(OVOSSkill):
 
         self.ocp_matchers: Dict[str, AhocorasickNER] = {}
         self._ocp_ents: Dict[str, List[str]] = {}
+        # lang -> label -> samples, to rebuild one language's matcher
+        self._ocp_lang_ents: Dict[str, Dict[str, List[str]]] = {}
         super().__init__(*args, **kwargs)
 
     def _read_skill_name_voc(self):
@@ -164,7 +188,7 @@ class OVOSCommonPlaybackSkill(OVOSSkill):
                            self.__handle_ocp_stop)
             self.add_event("ovos.common_play.search.stop",
                            self.__handle_stop_search)
-            self.add_event("mycroft.stop",
+            self.add_event(SpecMessage.STOP.value,
                            self.__handle_stop_search)
 
     def register_media_type(self, media_type: MediaType):
@@ -198,16 +222,21 @@ class OVOSCommonPlaybackSkill(OVOSSkill):
     def ocp_voc_match(self, utterance, lang=None):
         """
         Match registered OCP keywords in an utterance using the Aho–Corasick algorithm.
-        
+
         Efficiently identifies and returns the longest matching keyword for each registered label in the given utterance, based on OCP keyword registration for the specified language.
-        
+
         Parameters:
             utterance (str): The input text to search for OCP keyword matches.
             lang (str, optional): The language code to use for matching. Defaults to the skill's current language.
-        
+
         Returns:
             dict: A mapping of entity labels to the longest matched keyword found in the utterance.
+
+        .. deprecated:: use `voc_match_span` instead
         """
+        msg = ("ocp_voc_match is deprecated, use voc_match_span instead")
+        log_deprecation(msg, _OCP_VOC_MATCH_REMOVAL_VERSION)
+        warnings.warn(msg, DeprecationWarning, stacklevel=2)
         lang = lang or self.lang
         if lang not in self.ocp_matchers:
             return {}
@@ -226,12 +255,24 @@ class OVOSCommonPlaybackSkill(OVOSSkill):
             samples (List[str]): A list of phrases or keywords to register for the label.
             lang (str, optional): The language code for registration. If not specified, registers for all native languages.
         """
-        if AhocorasickNER is None:
-            raise ImportError("can not register ocp keywords, AhocorasickNER is not installed, 'pip install ahocorasick_ner'")
-
         if label not in self._ocp_ents:
             self._ocp_ents[label] = []
         self._ocp_ents[label] += samples
+        for l in ([lang] if lang else self.native_langs):
+            self._ocp_lang_ents.setdefault(l, {}).setdefault(label, []).extend(samples)
+
+        global _ner_missing_warned
+        if AhocorasickNER is None:
+            # local matching is an optional optimization, the bus registration
+            # (the actual contract with OCP) still needs to happen
+            if not _ner_missing_warned:
+                LOG.warning("ahocorasick_ner is not installed, OCP keyword "
+                             "matching will not run locally, 'pip install "
+                             "ahocorasick_ner' to enable it. keywords are "
+                             "still registered with OCP over the bus")
+                _ner_missing_warned = True
+            return
+
         langs = [lang] if lang else self.native_langs
         for lang in langs:
             if lang not in self.ocp_matchers:
@@ -251,11 +292,15 @@ class OVOSCommonPlaybackSkill(OVOSSkill):
         """
         with open(csv_path) as f:
             lines = f.read().split("\n")[1:]
-            for l in lines:
+            for n, l in enumerate(lines, start=2):
                 if not l.strip():
                     continue
+                if "," not in l:
+                    LOG.warning(f"skipping malformed OCP keyword line {n} "
+                                f"in {csv_path}: {l!r}")
+                    continue
                 label, value = l.split(",", 1)
-                self._register_ocp_ner(label, [value])
+                self._register_ocp_ner(label, [value], lang)
 
     def export_ocp_keywords_csv(self, csv_path: str = None, lang: str = None,
                                 label: str = None):
@@ -312,22 +357,21 @@ class OVOSCommonPlaybackSkill(OVOSSkill):
         #      prefer to search netflix instead of spotify
 
         # NB: we send a file path, bus messages with thousands of entities dont work well
+        payload = {"skill_id": self.skill_id,
+                   "label": label,  # if in OCP_ENTITIES it influences classifier
+                   "media_type": media_type}
         if len(samples) >= 20:
             csv = f"{self.ocp_cache_dir}/{self.skill_id}_{label}.csv"
-            self.export_ocp_keywords_csv(csv, label=label)
-            self.bus.emit(
-                Message('ovos.common_play.register_keyword',
-                        {"skill_id": self.skill_id,
-                         "label": label,  # if in OCP_ENTITIES it influences classifier
-                         "csv": csv,
-                         "media_type": media_type}))
+            try:
+                self.export_ocp_keywords_csv(csv, label=label)
+                payload["csv"] = csv
+            except Exception as e:
+                LOG.debug(f"could not export OCP keywords csv, sending "
+                          f"samples directly instead: {e}")
+                payload["samples"] = samples
         else:
-            self.bus.emit(
-                Message('ovos.common_play.register_keyword',
-                        {"skill_id": self.skill_id,
-                         "label": label,  # if in OCP_ENTITIES it influences classifier
-                         "samples": samples,
-                         "media_type": media_type}))
+            payload["samples"] = samples
+        self.bus.emit(Message('ovos.common_play.register_keyword', payload))
 
     def deregister_ocp_keyword(self, media_type: MediaType, label: str,
                                langs: List[str] = None):
@@ -339,11 +383,33 @@ class OVOSCommonPlaybackSkill(OVOSSkill):
             label (str): The label of the keyword to deregister.
             langs (List[str], optional): Languages to deregister the keyword for. Defaults to the skill's native languages.
         """
-        langs = langs or self.native_langs
-        for l in langs:
+        targets = {standardize_lang(l) for l in langs or self.native_langs}
+        for l in [k for k in self._ocp_lang_ents if standardize_lang(k) in targets]:
+            lang_ents = self._ocp_lang_ents[l]
+            if label not in lang_ents:
+                continue
+            del lang_ents[label]
             if l in self.ocp_matchers:
-                pass # TODO not yet supported upstream
-                # self.ocp_matchers[l].deregister_entity(label)
+                # AhocorasickNER cannot remove a word: build a new matcher
+                # and swap it in whole, so a concurrent tag() never sees a
+                # half-built one
+                if lang_ents:
+                    matcher = AhocorasickNER()
+                    for ent, samples in lang_ents.items():
+                        for value in samples:
+                            matcher.add_word(ent, value)
+                    matcher.fit()
+                    self.ocp_matchers[l] = matcher
+                else:
+                    del self.ocp_matchers[l]
+
+        remaining = list(dict.fromkeys(
+            s for lang_ents in self._ocp_lang_ents.values()
+            for s in lang_ents.get(label, [])))
+        if remaining:
+            self._ocp_ents[label] = remaining
+        else:
+            self._ocp_ents.pop(label, None)
 
         self.bus.emit(
             Message('ovos.common_play.deregister_keyword',
@@ -460,10 +526,14 @@ class OVOSCommonPlaybackSkill(OVOSSkill):
         Handles OCP pause requests by invoking the registered pause handler and updating the player state to PAUSED if successful.
         
         If no pause handler is implemented, logs an error.
+        Does nothing when the skill plays nothing.
         """
+        if not self._playing.is_set():
+            LOG.debug(f"Pause ignored, {self.skill_id} is not playing")
+            return
         self._paused.set()
         if self.__pause_handler:
-            params = signature(self.__playback_handler).parameters
+            params = signature(self.__pause_handler).parameters
             kwargs = {"message": message} if "message" in params else {}
             if self.__pause_handler(**kwargs):
                 self.bus.emit(Message("ovos.common_play.player.state",
@@ -475,10 +545,14 @@ class OVOSCommonPlaybackSkill(OVOSSkill):
     def __handle_ocp_resume(self, message):
         """
         Handles OCP resume requests by invoking the registered resume handler and updating the player state to PLAYING if successful. Logs an error if no resume handler is implemented.
+        Does nothing when the skill plays nothing.
         """
+        if not self._playing.is_set():
+            LOG.debug(f"Resume ignored, {self.skill_id} is not playing")
+            return
         self._paused.clear()
         if self.__resume_handler:
-            params = signature(self.__playback_handler).parameters
+            params = signature(self.__resume_handler).parameters
             kwargs = {"message": message} if "message" in params else {}
             if self.__resume_handler(**kwargs):
                 self.bus.emit(Message("ovos.common_play.player.state",
@@ -489,7 +563,7 @@ class OVOSCommonPlaybackSkill(OVOSSkill):
 
     def __handle_ocp_next(self, message):
         if self.__next_handler:
-            params = signature(self.__playback_handler).parameters
+            params = signature(self.__next_handler).parameters
             kwargs = {"message": message} if "message" in params else {}
             self.__next_handler(**kwargs)
         else:
@@ -498,11 +572,11 @@ class OVOSCommonPlaybackSkill(OVOSSkill):
 
     def __handle_ocp_prev(self, message):
         if self.__prev_handler:
-            params = signature(self.__playback_handler).parameters
+            params = signature(self.__prev_handler).parameters
             kwargs = {"message": message} if "message" in params else {}
             self.__prev_handler(**kwargs)
         else:
-            LOG.error(f"Play Next requested but {self.skill_id} handler not "
+            LOG.error(f"Play Prev requested but {self.skill_id} handler not "
                       "implemented")
 
     def __handle_ocp_stop(self, message):
@@ -614,7 +688,7 @@ class OVOSCommonPlaybackSkill(OVOSSkill):
                 LOG.error(e)
 
         if not results:
-            self.speak_dialog("no.media.available")
+            self.speak_dialog("no_media_available")
         else:
             # inject skill id in individual results
             for idx, r in enumerate(results):
@@ -630,10 +704,13 @@ class OVOSCommonPlaybackSkill(OVOSSkill):
     def default_shutdown(self):
         """
         Detach the skill from the OCP framework and perform standard shutdown procedures.
-        
+
         Emits a message to notify the OCP system that the skill is being detached, then calls the superclass shutdown method.
         """
-        self.bus.emit(
-            Message('ovos.common_play.skills.detach',
-                    {"skill_id": self.skill_id}))
+        # A skill that never finished init has no bound bus; `self.bus`
+        # raises for that expected case after logging a full stack trace.
+        if self._bus:
+            self.bus.emit(
+                Message('ovos.common_play.skills.detach',
+                        {"skill_id": self.skill_id}))
         super().default_shutdown()

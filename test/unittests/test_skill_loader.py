@@ -14,14 +14,15 @@
 #
 """Unit tests for the SkillLoader class."""
 import json
+import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from ovos_utils import classproperty
 from ovos_utils.fakebus import FakeBus
 from ovos_utils.process_utils import RuntimeRequirements
-from ovos_workshop.skill_launcher import SkillLoader
+from ovos_workshop.skill_launcher import PluginSkillLoader, SkillLoader
 
 from ovos_workshop.skills.ovos import OVOSSkill
 
@@ -75,29 +76,36 @@ class TestSkillNetwork(unittest.TestCase):
                          )
 
 
-msgs = []
-bus = FakeBus()
-bus.msgs = []
-
-
-def _handle(msg):
-    global bus
-    bus.msgs.append(json.loads(msg))
-
-
-bus.on("message", _handle)
-
-
 class TestSkillLoader(unittest.TestCase):
-    skill_directory = Path('/tmp/test_skill')
-    skill_directory.mkdir(exist_ok=True)
-    for file_name in ('__init__.py', 'bar.py', '.foobar', 'bar.pyc'):
-        skill_directory.joinpath(file_name).touch()
+    def setUp(self):
+        # own directory, bus and message log per test: loaders watch their
+        # directory and emit on their bus from a watcher thread
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.skill_directory = Path(tmp.name) / "test_skill"
+        self.skill_directory.mkdir()
+        for file_name in ('__init__.py', 'bar.py', '.foobar', 'bar.pyc'):
+            self.skill_directory.joinpath(file_name).touch()
+
+        self.bus = FakeBus()
+        self.bus.msgs = []
+        self.bus.on("message", lambda msg: self.bus.msgs.append(json.loads(msg)))
+
+    def _loader(self) -> SkillLoader:
+        loader = SkillLoader(self.bus, str(self.skill_directory))
+        self.addCleanup(self._stop_watchdog, loader)
+        return loader
+
+    @staticmethod
+    def _stop_watchdog(loader: SkillLoader):
+        if loader._watchdog:
+            loader._watchdog.shutdown()
+            loader._watchdog = None
 
     def test_skill_reload(self):
         """Test reloading a skill that was modified."""
-        bus.msgs = []
-        loader = SkillLoader(bus, str(self.skill_directory))
+        bus = self.bus
+        loader = self._loader()
         loader.instance = Mock()
         loader.loaded = True
         loader.load_attempted = False
@@ -132,7 +140,8 @@ class TestSkillLoader(unittest.TestCase):
         loader._create_skill_instance = real_create_skill_instance
 
     def test_skill_load(self):
-        loader = SkillLoader(bus, str(self.skill_directory))
+        bus = self.bus
+        loader = self._loader()
         bus.msgs = []
         loader.instance = None
         loader.loaded = False
@@ -164,7 +173,8 @@ class TestSkillLoader(unittest.TestCase):
 
     def test_skill_load_blacklisted(self):
         """Skill should not be loaded if it is blacklisted"""
-        loader = SkillLoader(bus, str(self.skill_directory))
+        bus = self.bus
+        loader = self._loader()
         loader.instance = Mock()
         loader.loaded = False
         loader.last_loaded = 0
@@ -172,21 +182,48 @@ class TestSkillLoader(unittest.TestCase):
         loader.name = "MySkill"
         bus.msgs = []
 
-        config = dict(loader.config)
-        config['skills']['blacklisted_skills'] = ['test_skill']
-        loader.config = config
+        # the config is shared by every loader: restore it after the test
+        patcher = patch.dict(loader.config['skills'],
+                             {'blacklisted_skills': ['test_skill']})
+        patcher.start()
+        self.addCleanup(patcher.stop)
         self.assertEqual(loader.config['skills']['blacklisted_skills'],
                          ['test_skill'])
         loader.skill_id = 'test_skill'
+        # a load that would succeed: only the blacklist can stop it
+        loader._load_skill_source = Mock()
+        loader._create_skill_instance = Mock(return_value=True)
 
         loader.load()
 
         self.assertTrue(loader.load_attempted)
         self.assertFalse(loader.loaded)
+        loader._load_skill_source.assert_not_called()
+        loader._create_skill_instance.assert_not_called()
 
         self.assertListEqual(
             ['mycroft.skills.loading_failure'],
             [m["type"] for m in bus.msgs]
         )
 
-        loader.config['skills']['blacklisted_skills'].remove('test_skill')
+
+class TestPluginSkillLoader(unittest.TestCase):
+    def test_plugin_skill_load_blacklisted(self):
+        bus = FakeBus()
+        msgs = []
+        bus.on("message", lambda msg: msgs.append(json.loads(msg)["type"]))
+        loader = PluginSkillLoader(bus, 'test_skill')
+        patcher = patch.dict(loader.config['skills'],
+                             {'blacklisted_skills': ['test_skill']})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        skill_class = Mock()
+        loader._create_skill_instance = Mock(return_value=True)
+
+        self.assertFalse(loader.load(skill_class))
+
+        self.assertFalse(loader.loaded)
+        skill_class.assert_not_called()
+        loader._create_skill_instance.assert_not_called()
+        self.assertEqual(msgs, ['mycroft.skills.loading_failure'])
+

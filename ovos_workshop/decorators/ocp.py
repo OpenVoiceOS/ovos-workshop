@@ -21,11 +21,7 @@ def ocp_search():
     """
 
     def real_decorator(func):
-        # Store the flag inside the function
-        # This will be used later to identify the method
-        if not hasattr(func, 'is_ocp_search_handler'):
-            func.is_ocp_search_handler = True
-
+        func.is_ocp_search_handler = True
         return func
 
     return real_decorator
@@ -37,11 +33,7 @@ def ocp_play():
     """
 
     def real_decorator(func):
-        # Store the flag inside the function
-        # This will be used later to identify the method
-        if not hasattr(func, 'is_ocp_playback_handler'):
-            func.is_ocp_playback_handler = True
-
+        func.is_ocp_playback_handler = True
         return func
 
     return real_decorator
@@ -53,11 +45,7 @@ def ocp_previous():
     """
 
     def real_decorator(func):
-        # Store the flag inside the function
-        # This will be used later to identify the method
-        if not hasattr(func, 'is_ocp_prev_handler'):
-            func.is_ocp_prev_handler = True
-
+        func.is_ocp_prev_handler = True
         return func
 
     return real_decorator
@@ -69,11 +57,7 @@ def ocp_next():
     """
 
     def real_decorator(func):
-        # Store the flag inside the function
-        # This will be used later to identify the method
-        if not hasattr(func, 'is_ocp_next_handler'):
-            func.is_ocp_next_handler = True
-
+        func.is_ocp_next_handler = True
         return func
 
     return real_decorator
@@ -85,11 +69,7 @@ def ocp_pause():
     """
 
     def real_decorator(func):
-        # Store the flag inside the function
-        # This will be used later to identify the method
-        if not hasattr(func, 'is_ocp_pause_handler'):
-            func.is_ocp_pause_handler = True
-
+        func.is_ocp_pause_handler = True
         return func
 
     return real_decorator
@@ -101,11 +81,7 @@ def ocp_resume():
     """
 
     def real_decorator(func):
-        # Store the flag inside the function
-        # This will be used later to identify the method
-        if not hasattr(func, 'is_ocp_resume_handler'):
-            func.is_ocp_resume_handler = True
-
+        func.is_ocp_resume_handler = True
         return func
 
     return real_decorator
@@ -117,11 +93,7 @@ def ocp_featured_media():
     """
 
     def real_decorator(func):
-        # Store the flag inside the function
-        # This will be used later to identify the method
-        if not hasattr(func, 'is_ocp_featured_handler'):
-            func.is_ocp_featured_handler = True
-
+        func.is_ocp_featured_handler = True
         return func
 
     return real_decorator

@@ -14,7 +14,7 @@ except ImportError:
     from enum import IntEnum
     from typing import Optional, Tuple, List, Union
 
-    import orjson
+    import meteorjson as orjson
     from ovos_utils.log import LOG, deprecated
 
     LOG.warning("Please update to ovos-utils~=0.1. Patching missing OCP imports")
