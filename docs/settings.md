@@ -13,6 +13,19 @@ For `OVOSAbstractApplication`:
 ~/.config/ovos/apps/<skill_id>/settings.json
 ```
 
+### Exported settingsmeta
+
+When a skill loads its settings, it copies its `settingsmeta.json` (or
+`settingsmeta.yaml` / `settingsmeta.yml`) from the skill's root folder into the
+folder that holds its `settings.json`. The file keeps its name and format. The
+skill copies the file again only when its content changes, for example after a
+skill upgrade. If the copy fails, the skill logs a warning and continues to load.
+
+A settings UI that shares only the settings folder with the skill, for example
+a separate container that mounts `~/.config/mycroft`, can read the settings
+schema from there. `ovos-backend-client` already looks for
+`<settings folder>/<skill_id>/settingsmeta.json`.
+
 ## Accessing Settings
 
 `self.settings` is a `JsonStorage` dict-like object. Read and write as a normal dict:

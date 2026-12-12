@@ -46,6 +46,8 @@ Key settings a skill can accept in its `settings.json`:
 
 Both keys can also be set system-wide under the `skills` block in `mycroft.conf`.
 
+A skill copies its `settingsmeta.json` (or `.yaml`/`.yml`) next to its `settings.json` when it loads, so a settings UI in another container can read the schema. See [Settings](docs/settings.md#exported-settingsmeta).
+
 ## Documentation
 
 The [OVOS Technical Manual](https://openvoiceos.github.io/beta-technical-manual/workshop-overview/) is the canonical skill-authoring guide. Repo-local reference with exact source citations is in [`docs/`](docs/index.md):
