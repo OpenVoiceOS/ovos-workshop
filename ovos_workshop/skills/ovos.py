@@ -2474,7 +2474,7 @@ class OVOSSkill:
 
         if numeric:
             for idx, opt in enumerate(options):
-                number = spell(str(idx + 1), self.lang)[0].text
+                number = spell(str(idx + 1), self.lang, first=True)[0].text
                 self.speak(f"{number}, {opt}", wait=True)
         else:
             opt_str = join_word_list(options, "or", sep=",", lang=self.lang) + "?"
