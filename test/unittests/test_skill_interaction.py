@@ -219,6 +219,18 @@ class TestAskSelection(unittest.TestCase):
         )
         self.assertEqual(result, "beta")
 
+    def test_numeric_menu_speaks_numtag_words(self):
+        """Numeric menus speak each index in the skill language."""
+        for lang, words in (("en-us", ["one", "two", "three"]),
+                            ("pt-pt", ["um", "dois", "três"]),
+                            ("de-de", ["eins", "zwei", "drei"])):
+            skill = self._make_selection_skill(None)
+            skill.lang = lang
+            options = ["alpha", "beta", "gamma"]
+            skill.ask_selection(options, numeric=True)
+            spoken = [c.args[0] for c in skill.speak.call_args_list]
+            self.assertEqual(spoken, [f"{w}, {o}" for w, o in zip(words, options)])
+
     def test_plugin_runtime_failure_returns_none(self):
         """If the engine raises, ask_selection returns None rather than crashing."""
         skill = self._make_selection_skill("alpha")

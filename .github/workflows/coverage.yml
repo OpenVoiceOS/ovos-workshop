@@ -9,7 +9,7 @@ jobs:
   run:
     runs-on: ubuntu-latest
     env:
-      PYTHON: '3.9'
+      PYTHON: '3.11'
     steps:
     - uses: actions/checkout@v6
     - name: Setup Python
