@@ -44,7 +44,8 @@ class TestSendStopSignal(unittest.TestCase):
         for stop in stops:
             self.assertEqual(stop.context["session"]["session_id"], "s1")
 
-    @pytest.mark.xfail(strict=True, reason="ovos-workshop #778: second speech "
-                                           "stop 0.5 s after the first")
+    @pytest.mark.xfail(strict=True, raises=AssertionError,
+                       reason="ovos-workshop #778: second speech "
+                               "stop 0.5 s after the first")
     def test_one_speech_stop_per_call(self):
         self.assertEqual(len(self._call()), 1)
