@@ -1,5 +1,14 @@
 # Changelog
 
+## [9.10.21a3](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.10.21a3) (2026-12-22)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.10.21a1...9.10.21a3)
+
+**Merged pull requests:**
+
+- test: strict xfail for the second speech stop of send\_stop\_signal \(\#778\) [\#817](https://github.com/OpenVoiceOS/ovos-workshop/pull/817) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+- translate\(da-DK\): vouch for no\_media\_available [\#812](https://github.com/OpenVoiceOS/ovos-workshop/pull/812) ([andlo](https://github.com/andlo))
+
 ## [9.10.21a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.10.21a1) (2026-12-12)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.10.20a1...9.10.21a1)
