@@ -9,7 +9,7 @@ description = "frameworks, templates and patches for the OpenVoiceOS universe"
 readme = "README.md"
 license = "apache-2.0"
 authors = [{name = "jarbasAi", email = "jarbasai@mailfence.com"}]
-requires-python = ">=3.9"
+requires-python = ">=3.11"
 dependencies = [
     "ovos-utils>=0.13.3a2",  # FakeBus folds before handlers (ovos-utils#396) — keeps in-place add_context mutations alive so intent-layer gating works
     "ovos_bus_client>=2.11.2a1",  # legacy .intent dispatch-topic bridge (#271) — old containers keep hearing intents after the canonical-topic switch; also HandlerLifecycle done-signal util (#246) + singleton-registry SessionManager binds a message's session to that message (OVOS-CONTEXT-1 §5.3)
@@ -20,8 +20,7 @@ dependencies = [
     "ovos-option-matcher-fuzzy-plugin>=0.0.1",
     "ovos-number-parser>=0.0.1",
     "ovos-plugin-manager>=2.4.0a1",
-    "rapidfuzz",
-    "langcodes",
+    "rapidfuzz",  # OVOSGameSkill: without it, ovos_utils.parse gives a different score
     "padacioso>=2.4.2a1",  # OVOS-INTENT-1 §3.7: add_intent delegates expansion to ovos_spec_tools.expand, which raises MalformedTemplate on a dangling <name> reference instead of silently training the literal token
 ]
 
