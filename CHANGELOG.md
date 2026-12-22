@@ -1,8 +1,20 @@
 # Changelog
 
+## [9.10.21a4](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.10.21a4) (2026-12-22)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.10.21a3...9.10.21a4)
+
+**Merged pull requests:**
+
+- chore: drop the unused langcodes requirement [\#821](https://github.com/OpenVoiceOS/ovos-workshop/pull/821) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [9.10.21a3](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.10.21a3) (2026-12-22)
 
-[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.10.21a1...9.10.21a3)
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.10.21a2...9.10.21a3)
+
+## [9.10.21a2](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.10.21a2) (2026-12-22)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.10.21a1...9.10.21a2)
 
 **Merged pull requests:**
 
@@ -356,17 +368,9 @@
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.8.16a2...9.8.17a1)
 
-**Merged pull requests:**
-
-- fix: plain skills decline the converse poll again \(regression from \#339\) [\#714](https://github.com/OpenVoiceOS/ovos-workshop/pull/714) ([mikejgray](https://github.com/mikejgray))
-
 ## [9.8.16a2](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.8.16a2) (2026-10-14)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.8.16a1...9.8.16a2)
-
-**Merged pull requests:**
-
-- perf: an exact language-directory match skips scoring every other name [\#711](https://github.com/OpenVoiceOS/ovos-workshop/pull/711) ([goldyfruit](https://github.com/goldyfruit))
 
 ## [9.8.16a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.8.16a1) (2026-10-08)
 
