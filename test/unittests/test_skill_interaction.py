@@ -13,6 +13,8 @@
 import unittest
 from unittest.mock import MagicMock, patch
 
+from numtag import UnsupportedLanguageError
+
 
 def _make_skill(settings=None, config_skills=None):
     """Build a minimal duck-typed object for testing OVOSSkill helper methods."""
@@ -230,6 +232,17 @@ class TestAskSelection(unittest.TestCase):
             skill.ask_selection(options, numeric=True)
             spoken = [c.args[0] for c in skill.speak.call_args_list]
             self.assertEqual(spoken, [f"{w}, {o}" for w, o in zip(words, options)])
+
+    def test_numeric_menu_speaks_digits_without_a_numtag_lexicon(self):
+        """A language that numtag cannot spell gets digits, not an exception."""
+        skill = self._make_selection_skill("beta")
+        skill.lang = "lv-lv"
+        with patch("ovos_workshop.skills.ovos.spell",
+                   side_effect=UnsupportedLanguageError("no lexicon")):
+            result = skill.ask_selection(["alpha", "beta"], numeric=True)
+        spoken = [c.args[0] for c in skill.speak.call_args_list]
+        self.assertEqual(spoken, ["1, alpha", "2, beta"])
+        self.assertEqual(result, "beta")
 
     def test_plugin_runtime_failure_returns_none(self):
         """If the engine raises, ask_selection returns None rather than crashing."""

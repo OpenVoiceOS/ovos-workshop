@@ -107,8 +107,8 @@ Speaks the options list to the user, optionally follows with a dialog prompt, th
 | `options` | `List[str]` |: | The predefined options to offer. |
 | `dialog` | `str` | `''` | Dialog ID or literal string spoken **after** the options list. |
 | `data` | `dict \| None` | `None` | Template variables for the dialog string. |
-| `min_conf` | `float` | `0.65` | Minimum fuzzy-match confidence for the default plugin. Passed to the `OptionMatcherEngine` config if no plugin-level config overrides it. |
-| `numeric` | `bool` | `False` | If `True`, speaks each option prefixed with its number ("one, pizza, two, pasta, and so on"). If `False`, speaks them as a joined list ("pizza, pasta, or salad?"). |
+| `min_conf` | `float` | `0.65` | Minimum fuzzy-match confidence. Each call writes it to the `min_conf` key of the `OptionMatcherEngine` config. |
+| `numeric` | `bool` | `False` | If `True`, speaks each option on its own, after its number ("one, pizza", then "two, pasta"). If `False`, speaks them as a joined list ("pizza, pasta or salad?"). |
 | `num_retries` | `int` | `-1` | How many times to re-prompt on no response. `-1` means use the system default. |
 
 ### Return values
@@ -139,13 +139,13 @@ Which would you prefer?
 How would you like to travel?
 ```
 
-The skill speaks: *"bus, train, or bicycle? Which would you prefer?"*
+The skill speaks: *"bus, train or bicycle? Which would you prefer?"*
 
 The user can say:
 - `"train"`: fuzzy-matched directly
 - `"the second one"` / `"number two"` / `"two"`: position matched
 - `"the last one"`: last-word matched
-- `"option 3"`: numeric matched (requires `ovos-number-parser`)
+- `"option 3"`: position matched from the digit
 
 ### Numeric menu
 
@@ -153,7 +153,9 @@ The user can say:
 choice = self.ask_selection(options, numeric=True)
 ```
 
-Speaks each option as: *"one, bus, two, train, three, bicycle"*. Useful when options are long or ambiguous. The user can then say *"two"* or *"the second one"*.
+Speaks each option on its own: *"one, bus"*, *"two, train"*, *"three, bicycle"*. Useful when options are long or ambiguous. The user can then say *"two"* or *"the second one"*.
+
+The skill speaks the numbers as words in the skill language. The words come from [numtag](https://github.com/TigreGotico/numtag), which is installed with `ovos-workshop`. For a language that numtag cannot spell, the skill sends digits (*"1, bus"*) and the TTS engine reads them. `numtag.writer_languages()` lists the languages that numtag can spell, and a base code such as `de` covers `de-DE`.
 
 ### Handling None
 
