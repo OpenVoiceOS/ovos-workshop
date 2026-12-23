@@ -165,3 +165,67 @@ def test_shutdown_ends_every_game(rig, handled):
 
     unload(handled and rig.message(handled))
     assert sorted(rig.skill.stopped) == ["kitchen", "office"]
+
+
+class TalkingGame(Game):
+    """Speaks at the start, on save and at the end."""
+
+    def on_play_game(self):
+        self.speak("start")
+
+    def on_save_game(self):
+        self.speak("save")
+
+    def on_stop_game(self):
+        self.speak("end")
+
+
+@pytest.fixture
+def talking():
+    """Two satellites play, each in its own language."""
+    rig = Rig(TalkingGame)
+    rig.spoken = {}
+    rig.bus.on("speak", lambda m: rig.spoken.setdefault(m.data["utterance"], []).append(
+        (rig.session(m), m.data["lang"], m.context.get("source"), m.context.get("destination"))))
+    yield rig
+    rig.skill.default_shutdown()
+
+
+KITCHEN = ("kitchen", "pt-PT", "audio", "satellite-kitchen")
+OFFICE = ("office", "da-DK", "audio", "satellite-office")
+
+
+def start(rig, player):
+    session, lang, source, destination = player
+    rig.bus.emit(Message(f"ovos.common_play.{SKILL}.play", {}, {
+        "session": Session(session, lang=lang).serialize(),
+        "source": source, "destination": destination}))
+
+
+def test_a_thread_speaks_to_the_player_at_the_end(talking):
+    start(talking, KITCHEN)
+    assert in_thread(talking.skill.stop_game)
+    assert talking.spoken == {"start": [KITCHEN], "end": [KITCHEN]}
+
+
+@pytest.mark.parametrize("handled", [None, "default"])
+def test_shutdown_saves_each_game_and_speaks_to_each_player(talking, handled):
+    talking.skill.settings["auto_save"] = True
+    start(talking, KITCHEN)
+    start(talking, OFFICE)
+
+    def unload(message):
+        talking.skill.default_shutdown()
+
+    unload(handled and talking.message(handled))
+    assert talking.spoken == {verb: [KITCHEN, OFFICE] for verb in ("start", "save", "end")}
+
+
+def test_stop_saves_and_ends_only_the_game_that_is_stopped(talking):
+    talking.skill.settings["auto_save"] = True
+    start(talking, KITCHEN)
+    start(talking, OFFICE)
+    talking.bus.emit(Message(f"{SKILL}.stop", {}, {
+        "session": Session("office", lang="da-DK").serialize(),
+        "source": "audio", "destination": "satellite-office"}))
+    assert talking.spoken["save"] == talking.spoken["end"] == [OFFICE]

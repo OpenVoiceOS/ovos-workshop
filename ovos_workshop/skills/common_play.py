@@ -71,17 +71,27 @@ def get_non_properties(obj):
 
 class _SessionFlag:
     """An Event for each session: `set`, `clear` and `is_set` act on the
-    session that `current_session` returns."""
+    session that `current_session` returns.
+
+    `sessions` maps the id of each set session to the message that was handled
+    then. A thread has no message: this one gives it the language and the
+    route back to the user."""
 
     def __init__(self, current_session: Callable[[], Optional[str]]):
         self._current_session = current_session
-        self.sessions = set()
+        self.sessions: Dict[str, Message] = {}
 
     def set(self):
-        self.sessions.add(self._current_session() or DEFAULT_SESSION_ID)
+        session_id = self._current_session() or DEFAULT_SESSION_ID
+        message = dig_for_message()
+        if message is not None:
+            self.sessions[session_id] = message
+        else:
+            self.sessions.setdefault(session_id, Message(
+                "", context={"session": {"session_id": session_id}}))
 
     def clear(self):
-        self.sessions.discard(self._current_session() or DEFAULT_SESSION_ID)
+        self.sessions.pop(self._current_session() or DEFAULT_SESSION_ID, None)
 
     def is_set(self) -> bool:
         session_id = self._current_session()

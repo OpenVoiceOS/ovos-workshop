@@ -92,6 +92,8 @@ Without a message:
 | `is_playing`, `is_paused` | The state of that session | `True` if it is true for any session |
 | `stop_game()` | Ends that game | Ends no game, logs an error and returns `False` |
 
+The skill keeps the message that started each game. When `stop_game()` ends a game without a message, and when the skill shuts down, `on_stop_game()` runs with that message. So it speaks in the language of the player, on the device of the player.
+
 `stop()` is a callback for OVOS. It ends the game of the session that says "stop". When the skill shuts down, it ends the game of every session.
 
 ### `calc_intent()`

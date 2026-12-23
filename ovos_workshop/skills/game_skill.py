@@ -1,5 +1,5 @@
 import abc
-from typing import Optional, Dict, Iterable
+from typing import Optional, Dict, Iterable, List
 
 from ovos_bus_client.message import Message, dig_for_message
 from ovos_bus_client.session import SessionManager
@@ -141,9 +141,10 @@ class OVOSGameSkill(OVOSCommonPlaybackSkill):
                 if self.is_playing:
                     self.log.error("More than one session plays: call stop_game(message)")
                 return False
-            message = self._message_of(session_id)
-        # the message is in this frame, so all below acts on its session
-        if not self.is_playing:
+            message = self._playing.sessions.get(session_id)
+        # the message is in this frame, so all below uses its session,
+        # language and route
+        if message is None or not self.is_playing:
             return False
         self._paused.clear()
         self.gui.release()
@@ -154,9 +155,12 @@ class OVOSGameSkill(OVOSCommonPlaybackSkill):
         self.on_stop_game()
         return True
 
-    @staticmethod
-    def _message_of(session_id: str) -> Message:
-        return Message("", context={"session": {"session_id": session_id}})
+    def _games_to_stop(self) -> List[Message]:
+        """The message being handled, or the one that started each game."""
+        message = dig_for_message()
+        if message is not None and not self._shutdown_done:
+            return [message]
+        return list(self._playing.sessions.values())
 
     def stop(self) -> bool:
         """NOTE: not meant to be called by the skill, this is a callback
@@ -164,11 +168,7 @@ class OVOSGameSkill(OVOSCommonPlaybackSkill):
         Ends the game of the session of the message being handled. Without a
         message, and when the skill shuts down, it ends the game of every
         session."""
-        if not self._shutdown_done and dig_for_message() is not None:
-            return self.stop_game()
-        stopped = [self.stop_game(self._message_of(session_id))
-                   for session_id in list(self._playing.sessions)]
-        return any(stopped)
+        return any([self.stop_game(message) for message in self._games_to_stop()])
 
     def calc_intent(self, utterance: str, lang: str, timeout=1.0) -> Optional[Dict[str, str]]:
         """helper to check what intent would be selected by ovos-core"""
@@ -254,8 +254,10 @@ class ConversationalGameSkill(OVOSGameSkill, ConversationalSkill):
         """
         return self.__class__.on_save_game is not ConversationalGameSkill.on_save_game
 
-    def _autosave(self):
-        """helper to save the game automatically if enabled in settings.json and implemented by skill"""
+    def _autosave(self, message: Optional[Message] = None):
+        """helper to save the game automatically if enabled in settings.json and implemented by skill
+
+        on_save_game acts on the session of `message`, by default the message being handled"""
         if self.settings.get("auto_save", False) and self.save_is_implemented:
             self.on_save_game()
 
@@ -320,5 +322,6 @@ class ConversationalGameSkill(OVOSGameSkill, ConversationalSkill):
             self.log.exception(f"Error during game deactivation: {e}")
 
     def stop(self) -> bool:
-        self._autosave()
+        for message in self._games_to_stop() or [None]:
+            self._autosave(message)
         return super().stop()
