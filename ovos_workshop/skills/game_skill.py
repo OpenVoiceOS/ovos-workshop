@@ -160,6 +160,16 @@ class ConversationalGameSkill(OVOSGameSkill, ConversationalSkill):
         """skills can override method to implement functioonality"""
         self.speak_dialog("cant_load_game")
 
+    def _register_system_event_handlers(self):
+        super()._register_system_event_handlers()
+        self.add_event(f"ovos.common_play.{self.skill_id}.play",
+                       self._activate_on_play, speak_errors=False)
+
+    def _activate_on_play(self, message: Message):
+        # the "play" dispatch belongs to OCP, so nothing else puts the game in
+        # session.converse_handlers (OVOS-CONVERSE-1 §3)
+        self.activate()
+
     def on_pause_game(self):
         """called by ocp_pipeline on 'pause' if game is being played"""
         self._paused.set()

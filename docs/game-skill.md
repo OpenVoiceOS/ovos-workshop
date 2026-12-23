@@ -175,6 +175,18 @@ Auto-save is triggered in three places:
 
 The own-intent probe skips the pipeline stages listed in `PROBE_EXCLUDED_STAGES` (converse, common-query and fallback) and waits at most `PROBE_TIMEOUT` seconds. A subclass can change both attributes.
 
+A game takes converse from its start: on `play` the class calls `activate()`, which adds the skill to the converse handlers of the session.
+
+A word that controls a media player, such as "next" or "previous", reaches `on_game_command()` like any other move. A game that does not use such a word declines it in `can_converse`, and the utterance goes to the later pipeline stages. Here `player_skip.voc` in the locale folder of the skill lists the words:
+
+```python
+def can_converse(self, message):
+    if self.voc_match(message.data["utterances"][0], "player_skip",
+                      lang=message.data.get("lang"), exact=True):
+        return False
+    return super().can_converse(message)
+```
+
 ### `skill_will_trigger()`
 
 `ConversationalGameSkill.skill_will_trigger` is defined in `ovos_workshop/skills/game_skill.py`.
