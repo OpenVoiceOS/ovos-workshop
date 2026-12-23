@@ -240,18 +240,36 @@ class ConversationalGameSkill(OVOSGameSkill, ConversationalSkill):
     # below the 0.5 s converse poll window of ovos-core
     PROBE_TIMEOUT = 0.3
 
+    # OCP intents that act on the game itself, not moves in it
+    PLAYER_CONTROL_INTENTS = ("ocp:pause", "ocp:save_game", "ocp:load_game")
+
     def can_converse(self, message: Message) -> bool:
         """Claim the utterance while a game is being played, unless one of
-        this skill's own intents would match it (outside converse).
+        this skill's own intents would match it (outside converse), it is
+        a player control such as "pause", or it asks to play this game.
         A True answer commits this skill to handle the utterance in `converse`."""
         utterances = message.data.get("utterances")
         if not utterances or not self.is_playing or self.is_paused:
             return False
-        return not OVOSSkill.skill_will_match(
+        intent = OVOSSkill._probe_intent(
             self, utterances[0], message.data.get("lang"),
             timeout=self.PROBE_TIMEOUT,
             exclude_pipeline=list(self.PROBE_EXCLUDED_STAGES),
             session=SessionManager.get(message))
+        if not intent:
+            return True
+        if intent.get("skill_id") == self.skill_id or \
+                intent.get("intent_name") in self.PLAYER_CONTROL_INTENTS:
+            return False
+        # "play <name of this game>" starts the game again. Another "play"
+        # sentence, such as "play the ace", can be a move. OCP answers
+        # "ocp:play" for some sentences with no play request too, and only a
+        # play request lists the named skills. OCP compares names by
+        # substring, so `voc_match` checks for the whole word.
+        return not (intent.get("intent_name") == "ocp:play" and
+                    self.skill_id in (intent.get("skills") or []) and
+                    self.voc_match(utterances[0], self.skill_voc_filename,
+                                   lang=message.data.get("lang")))
 
     def converse(self, message: Message) -> bool:
         """Pipe the utterance to the game. Only called after `can_converse`."""
