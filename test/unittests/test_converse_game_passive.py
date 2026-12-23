@@ -110,13 +110,17 @@ class TestConversationalGameSkill(ConverseCase):
         self.addCleanup(skill.default_shutdown)
         skill._playing.set()
 
-        for utterance, intent_name, claimed in (
-                ("play moon game", "ocp:play", False),
-                ("play the ace", "ocp:play", True),
-                ("play some jazz", "ocp:play", True),
-                ("i like the moon game", None, True)):
-            intent = intent_name and {"skill_id": "ovos.common_play",
-                                      "intent_name": intent_name}
+        for utterance, skills, claimed in (
+                ("play moon game", ["named.test"], False),
+                ("play the ace", [], True),
+                ("play some jazz", [], True),
+                # the match of a sentence with no play request lists no skills
+                ("i like the moon game", None, True),
+                # OCP compares by substring: the whole name must be a word
+                ("play the moon gamer", ["named.test"], True)):
+            intent = {"skill_id": "ovos.common_play", "intent_name": "ocp:play"}
+            if skills is not None:
+                intent["skills"] = skills
             message = Message("ovos.converse.ping",
                               {"utterances": [utterance], "lang": "en-US"})
             with patch.object(OVOSSkill, "_probe_intent", return_value=intent):
