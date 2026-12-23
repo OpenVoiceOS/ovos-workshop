@@ -13,6 +13,7 @@
 # limitations under the License.
 import binascii
 import datetime
+import filecmp
 import os
 import re
 import shutil
@@ -93,6 +94,9 @@ from ovos_workshop.version import VERSION_MAJOR
 # mycroft.skill.set_cross_context/remove_cross_context are pre-OVOS-CONTEXT-1
 # compat broadcasts; deprecated shims are removed in the next MAJOR release.
 _CROSS_CONTEXT_REMOVAL_VERSION = f"{VERSION_MAJOR + 1}.0.0"
+
+# first match wins; json first because ovos-backend-client reads only that name
+_SETTINGSMETA_FILENAMES = ("settingsmeta.json", "settingsmeta.yaml", "settingsmeta.yml")
 
 
 def _typed_slots_map(message: Message) -> Dict[str, Any]:
@@ -892,6 +896,8 @@ class OVOSSkill:
                         self._settings[k] = v
             self._initial_settings = copy(self.settings)
 
+        self._export_settingsmeta()
+
         # starting on ovos-core 0.0.8 a bus event is emitted
         # all settings.json files are monitored for changes in ovos-core
         self.add_event("ovos.skills.settings_changed", self._handle_settings_changed, speak_errors=False)
@@ -899,6 +905,26 @@ class OVOSSkill:
         # isolated setups where the skill does not share a filesystem with core
         if self.settings.get("monitor_own_settings", False):
             self._start_filewatcher()
+
+    def _export_settingsmeta(self) -> None:
+        """
+        Copy the skill's settingsmeta file next to its settings.json, so a
+        settings UI that shares only the settings folder (e.g. another
+        container) can read the schema.
+        """
+        name = next((n for n in _SETTINGSMETA_FILENAMES
+                     if isfile(join(self.root_dir, n))), None)
+        if name is None:
+            return
+        src = join(self.root_dir, name)
+        dst = join(dirname(self.settings_path), name)
+        try:
+            if isfile(dst) and filecmp.cmp(src, dst, shallow=False):
+                return
+            os.makedirs(dirname(dst), exist_ok=True)
+            shutil.copyfile(src, dst)
+        except OSError as e:
+            self.log.warning(f"Could not export {name} to {dst}: {e}")
 
     def _handle_settings_changed(self, message: Message) -> None:
         """external signal to reload skill settings"""

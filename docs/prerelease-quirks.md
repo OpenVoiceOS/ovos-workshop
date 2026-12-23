@@ -9,6 +9,15 @@ This file resets at the next stable release. At that point its contents
 become upgrade notes for the `8.0.0 -> next-stable` jump, and a new, empty
 quirks log starts.
 
+## 9.11.0a1: a skill copies its settingsmeta next to settings.json
+
+When a skill loads its settings, it copies `settingsmeta.json` (or
+`settingsmeta.yaml` / `settingsmeta.yml`) from its root folder to
+`<settings folder>/<skill_id>/`, next to `settings.json`. 8.0.0 does not write
+this file. A tool that lists the files in that folder sees one more file. The
+ovos-core settings watcher reacts only to `settings.json`, so the copy does not
+send `ovos.skills.settings_changed`.
+
 ## 9.10.15a1: a skill binds the stop broadcast as `ovos.stop`
 
 `OVOSSkill` and `OVOSCommonPlaybackSkill` bind their global stop handler to
