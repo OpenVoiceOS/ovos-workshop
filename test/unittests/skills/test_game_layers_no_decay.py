@@ -65,15 +65,18 @@ class TestGameLayerDecay(unittest.TestCase):
     def test_a_layer_of_a_played_game_has_no_decay_field(self):
         session = self.emit(PLAY, Session("a"))
         self.assertEqual(self.entry(session), {"value": "layer_question"})
-        # `add_context` makes the orchestrator add a decay field
-        self.assertEqual(self.sent, [])
 
-    def test_the_default_session_gets_the_entry_by_session_sync(self):
-        self.emit(PLAY, SessionManager.get_default_session())
-        self.assertEqual([m.msg_type for m in self.sent], ["ovos.session.sync"])
-        self.assertEqual(self.sent[0].data["session"], {
-            "session_id": "default",
-            "intent_context": {KEY: {"value": "layer_question"}}})
+    def test_add_context_carries_the_session_with_the_entry(self):
+        """The orchestrator keeps the decay of the entry it is told about."""
+        for session in (Session("a"), SessionManager.get_default_session()):
+            self.sent.clear()
+            self.emit(PLAY, session)
+            self.assertEqual([m.msg_type for m in self.sent], ["add_context"],
+                             session.session_id)
+            carried = self.sent[0].context["session"]
+            self.assertEqual(carried["session_id"], session.session_id)
+            self.assertEqual(carried["intent_context"][KEY],
+                             {"value": "layer_question"})
 
     def test_the_layer_outlasts_the_context_timeout(self):
         # `patch.dict` on Configuration() would leave the value in its patch
