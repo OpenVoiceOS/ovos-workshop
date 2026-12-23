@@ -65,5 +65,51 @@ class TestPausedGameLayers(unittest.TestCase):
         self.assertFalse(self.layer_is_active())
 
 
+    def test_a_new_game_drops_the_layers_of_a_pause(self):
+        self.emit("quiz.ask")
+        self.emit("ovos.common_play.quiz.test.pause")
+        self.emit("ovos.common_play.quiz.test.play")
+        self.emit("ovos.common_play.quiz.test.pause")
+        self.emit("ovos.common_play.quiz.test.resume")
+        self.assertFalse(self.layer_is_active())
+
+
+class MenuGame(QuizGame):
+    def initialize(self):
+        super().initialize()
+        self.paused_with = []
+
+    @layer_intent(IntentBuilder("menu").require("MenuKeyword"), "menu")
+    def handle_menu(self, message):
+        pass
+
+    def on_pause_game(self, message):
+        self.paused_with.append(message.msg_type)
+        self.intent_layers.activate_layer("menu")
+
+    def on_resume_game(self, message):
+        self.paused_with.append(message.msg_type)
+
+
+class TestPauseHandlers(unittest.TestCase):
+    def test_the_handlers_get_the_message_and_a_pause_layer_stays_on(self):
+        bus = FakeBus()
+        skill = MenuGame(skill_id="menu.test", bus=bus)
+        self.addCleanup(skill.default_shutdown)
+        session = Session("menu")
+
+        for topic in ("play", "pause"):
+            message = Message(f"ovos.common_play.menu.test.{topic}",
+                              context={"session": session.serialize()})
+            bus.emit(message)
+            session = SessionManager.get(message)
+        self.assertTrue(skill.intent_layers.is_active("menu", session))
+        bus.emit(Message("ovos.common_play.menu.test.resume",
+                         context={"session": session.serialize()}))
+        self.assertEqual(skill.paused_with,
+                         ["ovos.common_play.menu.test.pause",
+                          "ovos.common_play.menu.test.resume"])
+
+
 if __name__ == "__main__":
     unittest.main()
