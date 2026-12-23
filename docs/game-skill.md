@@ -96,6 +96,16 @@ Call this from within your skill code when you need to programmatically stop the
 
 Returns `True` if the game was stopped, `False` if it was already stopped.
 
+### Intent layers of a game
+
+An intent layer that a game activates while it is played has no decay field, so it does not expire while the player thinks. `context.timeout` does not apply to it.
+
+The skill sends `add_context` with the session that holds the entry. An ovos-core without OpenVoiceOS/ovos-core#1156 adds `context.timeout` to the entry in its own store.
+
+The class removes such layers from the session of the current message on `stop_game()` and at the start of each game. A layer that a game activates when it is not playing, for example in `on_stop_game()`, expires as the layer of any other skill.
+
+The skill cannot reach a session that sends no message. The client of a named session keeps the entries, so the layer intents of this skill can match there, after a skill reload also, until that session starts or stops the game. The entries of the default session stay in the orchestrator when the skill process ends without `stop()`, until the next start of the game. No other skill reads these entries.
+
 ### `calc_intent()`
 
 `OVOSGameSkill.calc_intent` is defined in `ovos_workshop/skills/game_skill.py:138`.
@@ -168,6 +178,12 @@ Auto-save is triggered in three places:
 - Before piping a command to `on_game_command()` via `converse()` (`ConversationalGameSkill.converse`).
 - When the game is abandoned due to inactivity (`ConversationalGameSkill.handle_deactivate`).
 - When `stop()` is called (`ConversationalGameSkill.stop`).
+
+### Layers during a pause
+
+A pause turns off the intent layers that are active in the session and stores them. A resume turns them on again. A second pause before the resume changes no layer, so a pause menu layer stays on.
+
+`ovos-media` sends pause, resume and stop with the stored play message. For a named session, the layers that the session activated after play are not in that message, so a pause does not turn them off.
 
 ### `can_converse()`
 

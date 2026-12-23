@@ -249,7 +249,9 @@ class _AdaptIntentApi:
     def set_context(self, context: str, word: str, origin: str,
                      original_key: Optional[str] = None,
                      turns_remaining: Optional[int] = None,
-                     expires_at: Optional[float] = None):
+                     expires_at: Optional[float] = None,
+                     decay: bool = True,
+                     message: Optional[Message] = None):
         """Add adapt-engine context (adapt-engine only).
 
         `context` is the munged (alphanumeric_skill_id + context) legacy
@@ -266,14 +268,18 @@ class _AdaptIntentApi:
         `turns_remaining` and `expires_at` are the CONTEXT-1 §2 decay fields.
         An omitted `expires_at` is `now + context.timeout` (minutes, default
         2) from the configuration of the process that makes this call, which
-        on a satellite is not the configuration of the orchestrator.
+        on a satellite is not the configuration of the orchestrator. With
+        `decay=False` it stays omitted, and `add_context` carries the session
+        with the entry, so that the orchestrator adds none either.
+
+        `message` is the message whose session takes the write.
         """
-        msg = dig_for_message() or Message("")
+        msg = message or dig_for_message() or Message("")
         if "skill_id" not in msg.context:
             msg.context["skill_id"] = self.skill_id
         if original_key is not None:
             session = SessionManager.get(msg)
-            if expires_at is None:
+            if expires_at is None and decay:
                 # the decay policy of ovos-core (`context.timeout`), so that
                 # a skill-side write and a core-side write expire alike
                 context_cfg = Configuration().get('context', {})
@@ -295,6 +301,8 @@ class _AdaptIntentApi:
             # message: stamp the forward, never the dug message
             out = msg.forward('add_context', data)
             out.context["skill_id"] = self.skill_id
+            if not decay:
+                out.context["session"] = session.serialize()
             self.bus.emit(out)
             return
         self.bus.emit(msg.forward('add_context', data))
@@ -876,7 +884,9 @@ class IntentServiceInterface:
     def _set_context(self, context: str, word: str, origin: str,
                       original_key: Optional[str] = None,
                       turns_remaining: Optional[int] = None,
-                      expires_at: Optional[float] = None):
+                      expires_at: Optional[float] = None,
+                      decay: bool = True,
+                      message: Optional[Message] = None):
         """Non-warning implementation shared by the deprecated public facade
         (`set_context`) and OVOSSkill's own supported `set_context`/
         `remove_context` API (ovos_workshop/skills/ovos.py), which delegates
@@ -885,7 +895,8 @@ class IntentServiceInterface:
         return self._adapt.set_context(context, word, origin,
                                         original_key=original_key,
                                         turns_remaining=turns_remaining,
-                                        expires_at=expires_at)
+                                        expires_at=expires_at,
+                                        decay=decay, message=message)
 
     def set_context(self, context: str, word: str, origin: str,
                      original_key: Optional[str] = None):
