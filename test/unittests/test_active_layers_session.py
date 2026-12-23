@@ -93,12 +93,17 @@ class TestActiveLayersPerSession(unittest.TestCase):
 
     def test_a_change_without_a_message_warns_once_the_skill_is_ready(self):
         with patch("ovos_workshop.decorators.layers.LOG.warning") as warning:
+            # the logger is shared with other modules: keep the layer ones
+            def missing():
+                return [c.args[0] for c in warning.call_args_list
+                        if "no message found" in c.args[0]]
+
             skill = Quiz(skill_id="start.test", bus=self.bus)
             self.addCleanup(skill.default_shutdown)
-            warning.assert_not_called()
+            self.assertEqual(missing(), [])
             skill.intent_layers.activate_layer("question")
-            warning.assert_called_once()
-            self.assertIn("start.test:question", warning.call_args.args[0])
+            self.assertEqual(len(missing()), 1)
+            self.assertIn("start.test:question", missing()[0])
 
     def test_a_change_to_the_list_has_no_effect(self):
         self.skill.intent_layers.active_layers.append("quiz.test:question")
