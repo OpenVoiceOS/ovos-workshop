@@ -60,41 +60,41 @@ Subclasses **must** implement all six abstract methods:
 
 ### Properties
 
-#### `is_playing`
+#### `is_playing` and `is_paused`
 
-`OVOSGameSkill.is_playing` is defined in `ovos_workshop/skills/game_skill.py:87`.
-Returns `True` when the game is actively running (OCP player state is not stopped/paused).
+`is_playing` is `True` while a game runs, paused or not. `is_paused` is `True` while the game is paused. Both answer for one session, see [Sessions](#sessions).
+
+### `stop_game(message=None)`
+
+Call this from your skill code when the game ends, for example when the player lost. It clears both states, releases the GUI, emits `ovos.common_play.player.state` with `PlayerState.STOPPED` and calls `on_stop_game()`. It returns `True` if it ended a game.
+
+### Sessions
+
+Each session has its own playing and paused state. Two satellites can play at the same time, and the end of one game leaves the other running. The session is the session of the message that the skill handles, so a handler needs no code for this. The state events go out on that session.
+
+The skill keeps only these two states for each session. Keep the data of your game, such as the score, for each session too: use `SessionManager.get().session_id` as the key.
+
+A thread or a timer handles no message. Give it the message as an argument, and `is_playing`, `is_paused`, `stop_game()` and `speak()` use the session of that message:
 
 ```python
-@property
-def is_playing(self) -> bool:
-    return self._playing.is_set()
+def on_play_game(self):
+    Timer(60, self.time_is_up, args=(dig_for_message(),)).start()
+
+def time_is_up(self, message):
+    self.speak("Time is up!")
+    self.stop_game()
 ```
 
-#### `is_paused`
+Without a message:
 
-`OVOSGameSkill.is_paused` is defined in `ovos_workshop/skills/game_skill.py:91`.
-Returns `True` when the game is in the paused state.
+| Call | One session plays | More than one session plays |
+|---|---|---|
+| `is_playing`, `is_paused` | The state of that session | `True` if it is true for any session |
+| `stop_game()` | Ends that game | Ends no game, logs an error and returns `False` |
 
-```python
-@property
-def is_paused(self) -> bool:
-    return self._paused.is_set()
-```
+The skill keeps the message that started each game. When `stop_game()` ends a game without a message, and when the skill shuts down, `on_stop_game()` runs with that message. So it speaks in the language of the player, on the device of the player.
 
-### `stop_game()`
-
-`OVOSGameSkill.stop_game` is defined in `ovos_workshop/skills/game_skill.py:121`.
-Call this from within your skill code when you need to programmatically stop the game (e.g. the player lost). It:
-
-1. Checks `is_playing`, returns `False` immediately if not playing.
-2. Clears the paused flag.
-3. Releases the GUI.
-4. Emits `ovos.common_play.player.state` with `PlayerState.STOPPED`.
-5. Clears the playing flag.
-6. Calls `on_stop_game()`.
-
-Returns `True` if the game was stopped, `False` if it was already stopped.
+`stop()` is a callback for OVOS. It ends the game of the session that says "stop". When the skill shuts down, it ends the game of every session.
 
 ### `calc_intent()`
 
