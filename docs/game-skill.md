@@ -96,6 +96,14 @@ Call this from within your skill code when you need to programmatically stop the
 
 Returns `True` if the game was stopped, `False` if it was already stopped.
 
+### Intent layers of a game
+
+An intent layer that a game activates while it is played has no decay field, so it does not expire while the player thinks. `context.timeout` does not apply to it.
+
+The class removes such layers from the session of the current message on `stop_game()` and at the start of each game. A layer that a game activates when it is not playing, for example in `on_stop_game()`, expires as the layer of any other skill.
+
+The skill cannot reach a session that sends no message. The client of a named session keeps the entries, so the layer intents of this skill can match there, after a skill reload also, until that session starts or stops the game. The entries of the default session stay in the orchestrator when the skill process ends without `stop()`, until the next start of the game. No other skill reads these entries.
+
 ### `calc_intent()`
 
 `OVOSGameSkill.calc_intent` is defined in `ovos_workshop/skills/game_skill.py:138`.

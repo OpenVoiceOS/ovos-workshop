@@ -1,13 +1,14 @@
 import abc
 from typing import Optional, Dict, Iterable
 
-from ovos_bus_client.message import Message
+from ovos_bus_client.message import Message, dig_for_message
 from ovos_bus_client.session import SessionManager
 from ovos_bus_client.util import get_message_lang
 from ovos_utils.ocp import MediaType, MediaEntry, PlaybackType, Playlist, PlayerState
 from ovos_utils.parse import match_one, MatchStrategy
 
 from ovos_workshop.decorators import ocp_featured_media, ocp_search
+from ovos_workshop.decorators.layers import layer_context_token
 from ovos_workshop.skills.common_play import OVOSCommonPlaybackSkill
 from ovos_workshop.skills.converse import ConversationalSkill
 from ovos_workshop.skills.ovos import OVOSSkill
@@ -93,6 +94,49 @@ class OVOSGameSkill(OVOSCommonPlaybackSkill):
     def is_paused(self) -> bool:
         return self._paused.is_set()
 
+    def set_context(self, context: str, word: str = '', origin: str = '',
+                    turns_remaining: Optional[int] = None,
+                    expires_at: Optional[float] = None):
+        """As `OVOSSkill.set_context`, but an intent layer that is set while
+        the game is played has no decay field (OVOS-CONTEXT-1 §2), because
+        the player can take any time for a turn. `stop_game` removes it."""
+        if not (self.is_playing and turns_remaining is None and expires_at is None
+                and context.startswith(layer_context_token(""))):
+            super().set_context(context, word, origin,
+                                turns_remaining, expires_at)
+            return
+        message = dig_for_message(max_records=50) or Message("")
+        session = SessionManager.get(message)
+        session.set_intent_context(context, word, scope="private",
+                                   owner_id=self.skill_id)
+        if session.session_id == "default":
+            # the orchestrator owns the default session, and it gives a decay
+            # field to what `add_context` carries
+            key = f"{self.skill_id}:{context}"
+            self.bus.emit(message.forward("ovos.session.sync", {"session": {
+                "session_id": "default",
+                "intent_context": {key: session.intent_context[key]}}}))
+
+    def _remove_game_layers(self, message: Optional[Message] = None):
+        """Remove, from the session of the current message, the intent layers
+        that have no decay field."""
+        # `deactivate_layer` takes the message from this frame
+        message = message or dig_for_message(max_records=50)
+        # a skill process that restarted has an empty default session, but the
+        # message of the orchestrator carries the entries
+        carried = (message.context.get("session") or {}) if message else {}
+        entries = {**(carried.get("intent_context") or {}),
+                   **(SessionManager.get(message).intent_context or {})}
+        prefix = f"{self.skill_id}:{layer_context_token('')}"
+        for key, entry in entries.items():
+            if key.startswith(prefix) and entry and \
+                    "expires_at" not in entry and "turns_remaining" not in entry:
+                self.intent_layers.deactivate_layer(key[len(prefix):])
+
+    def _before_playback(self):
+        # a game starts with no layer of an earlier game
+        self._remove_game_layers()
+
     @abc.abstractmethod
     def on_play_game(self):
         """called by ocp_pipeline when 'play XXX' matches the game"""
@@ -129,8 +173,10 @@ class OVOSGameSkill(OVOSCommonPlaybackSkill):
             self.bus.emit(Message("ovos.common_play.player.state",
                                   {"state": PlayerState.STOPPED}))
             self._playing.clear()
+            self._remove_game_layers()
             self.on_stop_game()
             return True
+        self._remove_game_layers()
         return False
 
     def stop(self) -> bool:
