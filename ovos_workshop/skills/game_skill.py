@@ -155,10 +155,16 @@ class OVOSGameSkill(OVOSCommonPlaybackSkill):
 
 
 class ConversationalGameSkill(OVOSGameSkill, ConversationalSkill):
+    """A game that gets each utterance while it is played.
+
+    Each command runs in its own thread, so `on_game_command` can run for two
+    sessions at the same time. A skill with one game engine for all sessions
+    must protect it with a lock.
+    """
 
     def _register_system_event_handlers(self):
         super()._register_system_event_handlers()
-        self.add_event(f"{self.skill_id}.game_cmd", self._async_cmd, speak_errors=False)
+        self.add_event(f"{self.skill_id}.game_cmd", self._handle_game_cmd, speak_errors=False)
 
     def on_save_game(self):
         """skills can override method to implement functioonality"""
@@ -234,6 +240,11 @@ class ConversationalGameSkill(OVOSGameSkill, ConversationalSkill):
         if self.settings.get("auto_save", False) and self.save_is_implemented:
             self.on_save_game()
 
+    def _handle_game_cmd(self, message: Message):
+        # a skill with its own converse() can send this topic to its own handler
+        if message.context.get("game_cmd_from") == self.skill_id:
+            self._async_cmd(message)
+
     def _async_cmd(self, message: Message):
         utterance = message.data["utterances"][0]
         lang = get_message_lang(message)
@@ -270,7 +281,9 @@ class ConversationalGameSkill(OVOSGameSkill, ConversationalSkill):
                 self.log.error(f"Autosave failed: {e}")
 
             # do this async so converse executes faster
-            self.bus.emit(message.forward(f"{self.skill_id}.game_cmd", message.data))
+            command = message.forward(f"{self.skill_id}.game_cmd", message.data)
+            command.context["game_cmd_from"] = self.skill_id
+            self.bus.emit(command)
             return True
         except Exception as e:
             self.log.exception(f"Unexpected error in game converse: {e}")

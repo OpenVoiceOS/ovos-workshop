@@ -177,6 +177,10 @@ Auto-save is triggered in three places:
 
 `ConversationalGameSkill.can_converse` is the converse decision. ovos-core stops the pipeline when a skill answers `True`, and it does not read the return value of `converse()`. So `can_converse` returns `False` when no game is playing, when the game is paused, and when one of the skill's own intents matches the utterance. In every other case it returns `True`, and `converse()` pipes the utterance to `on_game_command()`. Each utterance travels in its own `<skill_id>.game_cmd` message, so two people who play at the same moment do not get each other's commands.
 
+Two sessions can run `on_game_command()` at the same time, in two threads. A skill with one game engine for all sessions must protect the engine with a lock.
+
+The skill runs only the `<skill_id>.game_cmd` messages that `ConversationalGameSkill.converse()` sends. A skill that overrides `converse()` and sends this topic itself must also register its own handler for it.
+
 The own-intent probe skips the pipeline stages listed in `PROBE_EXCLUDED_STAGES` (converse, common-query and fallback) and waits at most `PROBE_TIMEOUT` seconds. A subclass can change both attributes.
 
 ### `skill_will_trigger()`

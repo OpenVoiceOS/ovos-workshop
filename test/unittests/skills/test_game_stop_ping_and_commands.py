@@ -70,3 +70,42 @@ def test_one_command_after_another(game):
     for utterance in ("go north", "go south"):
         game.converse(message("converse", utterances=[utterance], lang="en-US"))
     assert game.commands == [("kitchen", "go north"), ("kitchen", "go south")]
+
+
+class OwnOneTimeHandler(Game):
+    """Its own converse() registers the command handler for one message."""
+
+    def converse(self, message):
+        self.bus.once(f"{self.skill_id}.game_cmd", self._async_cmd)
+        self.bus.emit(message.forward(f"{self.skill_id}.game_cmd", message.data))
+        return True
+
+
+class OwnPermanentHandler(Game):
+    """Its own converse() sends the command to its own handler."""
+
+    def initialize(self):
+        self.add_event(f"{self.skill_id}.game_cmd", self.handle_cmd)
+
+    def handle_cmd(self, message):
+        self.on_game_command(message.data["utterances"][0], "en-US")
+
+    def converse(self, message):
+        self.bus.emit(message.forward(f"{self.skill_id}.game_cmd", message.data))
+        return True
+
+
+class ConverseCallsSuper(Game):
+    def converse(self, message):
+        return super().converse(message)
+
+
+@pytest.mark.parametrize("cls", [OwnOneTimeHandler, OwnPermanentHandler, ConverseCallsSuper])
+def test_a_skill_with_its_own_converse_runs_each_command_once(cls):
+    skill = cls(skill_id=SKILL, bus=FakeBus())
+    try:
+        for utterance in ("go north", "go south"):
+            skill.converse(message("converse", utterances=[utterance], lang="en-US"))
+        assert [command for _, command in skill.commands] == ["go north", "go south"]
+    finally:
+        skill.default_shutdown()
