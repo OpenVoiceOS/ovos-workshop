@@ -3270,6 +3270,14 @@ class OVOSSkill:
             to the current/default session.
         @return: True if the matched intent belongs to this skill
         """
+        intent = self._probe_intent(utterance, lang, timeout,
+                                    exclude_pipeline, session)
+        return bool(intent) and intent.get("skill_id") == self.skill_id
+
+    def _probe_intent(self, utterance: str, lang: Optional[str],
+                      timeout: float, exclude_pipeline: Optional[List[str]],
+                      session: Optional[Session]) -> Optional[dict]:
+        """The intent the service would match for the utterance, or None."""
         lang = standardize_lang(lang or self.lang)
         session = session or SessionManager.get()
         data = {"utterance": utterance, "lang": lang}
@@ -3280,11 +3288,8 @@ class OVOSSkill:
                     {"session": session.serialize(), "lang": lang}),
             "intent.service.intent.reply", timeout=timeout)
         if not response:
-            return False
-        intent = response.data.get("intent")
-        if not intent:
-            return False
-        return intent.get("skill_id") == self.skill_id
+            return None
+        return response.data.get("intent")
 
     def set_context(self, context: str, word: str = '', origin: str = '',
                      turns_remaining: Optional[int] = None,

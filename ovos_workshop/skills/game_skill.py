@@ -240,18 +240,26 @@ class ConversationalGameSkill(OVOSGameSkill, ConversationalSkill):
     # below the 0.5 s converse poll window of ovos-core
     PROBE_TIMEOUT = 0.3
 
+    # OCP intents that act on the game itself, not moves in it
+    PLAYER_CONTROL_INTENTS = ("ocp:pause", "ocp:resume",
+                              "ocp:save_game", "ocp:load_game")
+
     def can_converse(self, message: Message) -> bool:
         """Claim the utterance while a game is being played, unless one of
-        this skill's own intents would match it (outside converse).
+        this skill's own intents would match it (outside converse), or it is
+        a player control such as "pause".
         A True answer commits this skill to handle the utterance in `converse`."""
         utterances = message.data.get("utterances")
         if not utterances or not self.is_playing or self.is_paused:
             return False
-        return not OVOSSkill.skill_will_match(
+        intent = OVOSSkill._probe_intent(
             self, utterances[0], message.data.get("lang"),
             timeout=self.PROBE_TIMEOUT,
             exclude_pipeline=list(self.PROBE_EXCLUDED_STAGES),
             session=SessionManager.get(message))
+        return not intent or (
+            intent.get("skill_id") != self.skill_id and
+            intent.get("intent_name") not in self.PLAYER_CONTROL_INTENTS)
 
     def converse(self, message: Message) -> bool:
         """Pipe the utterance to the game. Only called after `can_converse`."""

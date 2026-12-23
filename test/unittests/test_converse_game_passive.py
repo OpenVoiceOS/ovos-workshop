@@ -112,7 +112,7 @@ class TestConversationalGameSkill(ConverseCase):
 
     def test_probe_skips_common_query_and_fallback_with_short_timeout(self):
         self.skill._playing.set()
-        with patch.object(OVOSSkill, "skill_will_match", return_value=False) as match:
+        with patch.object(OVOSSkill, "_probe_intent", return_value=None) as match:
             self.ping()
         kwargs = match.call_args.kwargs
         self.assertLess(kwargs["timeout"], 0.5)
@@ -120,10 +120,22 @@ class TestConversationalGameSkill(ConverseCase):
 
     def test_own_intent_declines(self):
         self.skill._playing.set()
-        with patch.object(OVOSSkill, "skill_will_match", return_value=True) as match:
+        with patch.object(OVOSSkill, "_probe_intent",
+                          return_value={"skill_id": self.skill_id}) as match:
             self.assertEqual(self.ping(), [{"skill_id": self.skill_id, "can_handle": False}])
         self.assertIn("converse", match.call_args.kwargs["exclude_pipeline"])
         self.assertEqual(match.call_args.args[1], "hello")
+
+    def test_player_controls_are_not_taken_as_moves(self):
+        self.skill._playing.set()
+        for intent_name, claimed in (("ocp:pause", False), ("ocp:resume", False),
+                                     ("ocp:save_game", False), ("ocp:load_game", False),
+                                     ("ocp:play", True)):
+            reply = {"intent": {"skill_id": "ovos.common_play", "intent_name": intent_name}}
+            answer = lambda m: self.bus.emit(m.reply("intent.service.intent.reply", reply))
+            self.bus.on("intent.service.intent.get", answer)
+            self.assertEqual(self.ping(), [{"skill_id": self.skill_id, "can_handle": claimed}], intent_name)
+            self.bus.remove("intent.service.intent.get", answer)
 
     def test_request_pipes_utterance_to_game(self):
         self.skill._playing.set()
