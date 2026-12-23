@@ -178,7 +178,11 @@ class ConversationalGameSkill(OVOSGameSkill, ConversationalSkill):
 
     def _activate_on_play(self, message: Message):
         # the "play" dispatch belongs to OCP, so nothing else puts the game in
-        # session.converse_handlers (OVOS-CONVERSE-1 §3)
+        # session.converse_handlers (OVOS-CONVERSE-1 §3). `activate` takes the
+        # message from this frame, and the request must carry the id of the
+        # game, not the one of OCP
+        message = message.forward(message.msg_type, message.data)
+        message.context["skill_id"] = self.skill_id
         self.activate()
 
     def on_pause_game(self):

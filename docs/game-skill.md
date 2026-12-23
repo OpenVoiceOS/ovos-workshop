@@ -183,7 +183,7 @@ The skill runs only the `<skill_id>.game_cmd` messages that `ConversationalGameS
 
 The own-intent probe skips the pipeline stages listed in `PROBE_EXCLUDED_STAGES` (converse, common-query and fallback) and waits at most `PROBE_TIMEOUT` seconds. A subclass can change both attributes.
 
-A game takes converse from its start: on `play` the class calls `activate()`, which adds the skill to the converse handlers of the session.
+A game takes converse from its start: on `play` the class calls `activate()`, which adds the skill to the converse handlers of the session. ovos-core keeps this for the default session only. A named session gets it after the first intent of the game ([#845](https://github.com/OpenVoiceOS/ovos-workshop/issues/845)). A game whose `on_play_game()` raises an error is not played.
 
 A word that controls a media player, such as "next" or "previous", reaches `on_game_command()` like any other move. A game that does not use such a word declines it in `can_converse`, and the utterance goes to the later pipeline stages. Here `player_skip.voc` in the locale folder of the skill lists the words:
 
