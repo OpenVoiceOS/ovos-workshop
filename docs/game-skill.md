@@ -171,7 +171,9 @@ Auto-save is triggered in three places:
 
 ### `can_converse()`
 
-`ConversationalGameSkill.can_converse` is the converse decision. ovos-core stops the pipeline when a skill answers `True`, and it does not read the return value of `converse()`. So `can_converse` returns `False` when no game is playing, when the game is paused, and when one of the skill's own intents matches the utterance. In every other case it returns `True`, and `converse()` pipes the utterance to `on_game_command()`.
+`ConversationalGameSkill.can_converse` is the converse decision. ovos-core stops the pipeline when a skill answers `True`, and it does not read the return value of `converse()`. So `can_converse` returns `False` when no game is playing, when the game is paused, when one of the skill's own intents matches the utterance, when the utterance is a player control (`PLAYER_CONTROL_INTENTS`: pause, save, load), and when it asks to play this game. In every other case it returns `True`, and `converse()` pipes the utterance to `on_game_command()`.
+
+A request to play this game is an utterance that the intent service matches as `ocp:play` and that has a name from the `skill_voc_filename` file in the language of the session. OCP then plays the game, so the game starts again from its beginning, without a question to the player. Another "play" sentence, such as "play the ace", stays a move. A request for other media, such as "play some jazz", reaches the game too, because converse cannot know for certain that it is media: the player stops the game first.
 
 The own-intent probe skips the pipeline stages listed in `PROBE_EXCLUDED_STAGES` (converse, common-query and fallback) and waits at most `PROBE_TIMEOUT` seconds. A subclass can change both attributes.
 

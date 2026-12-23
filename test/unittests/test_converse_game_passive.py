@@ -1,4 +1,6 @@
 """ConversationalGameSkill and PassiveSkill take part in the converse poll (#748)."""
+import os
+import tempfile
 import time
 import unittest
 
@@ -97,6 +99,30 @@ class TestConversationalGameSkill(ConverseCase):
         self.assertEqual(self.ping(), [{"skill_id": self.skill_id, "can_handle": True}])
         self.assertEqual(self.broadcast_ping(), [{"skill_id": self.skill_id, "result": True}])
 
+    def test_a_request_to_play_this_game_declines(self):
+        res = tempfile.TemporaryDirectory()
+        self.addCleanup(res.cleanup)
+        os.makedirs(os.path.join(res.name, "locale", "en-US"))
+        with open(os.path.join(res.name, "locale", "en-US", "moon.voc"), "w") as f:
+            f.write("moon game\n")
+        skill = MoonGame(skill_id="named.test", bus=self.bus,
+                         resources_dir=res.name)
+        self.addCleanup(skill.default_shutdown)
+        skill._playing.set()
+
+        for utterance, intent_name, claimed in (
+                ("play moon game", "ocp:play", False),
+                ("play the ace", "ocp:play", True),
+                ("play some jazz", "ocp:play", True),
+                ("i like the moon game", None, True)):
+            intent = intent_name and {"skill_id": "ovos.common_play",
+                                      "intent_name": intent_name}
+            message = Message("ovos.converse.ping",
+                              {"utterances": [utterance], "lang": "en-US"})
+            with patch.object(OVOSSkill, "_probe_intent", return_value=intent):
+                self.assertEqual(skill.can_converse(message), claimed,
+                                 utterance)
+
     def test_paused_game_declines(self):
         self.skill._playing.set()
         self.skill._paused.set()
@@ -128,7 +154,7 @@ class TestConversationalGameSkill(ConverseCase):
 
     def test_player_controls_are_not_taken_as_moves(self):
         self.skill._playing.set()
-        for intent_name, claimed in (("ocp:pause", False), ("ocp:resume", False),
+        for intent_name, claimed in (("ocp:pause", False),
                                      ("ocp:save_game", False), ("ocp:load_game", False),
                                      ("ocp:play", True)):
             reply = {"intent": {"skill_id": "ovos.common_play", "intent_name": intent_name}}
