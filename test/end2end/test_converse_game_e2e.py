@@ -98,6 +98,62 @@ class TestConverseGameE2E(unittest.TestCase):
         self.say("weather", [("other_intent", None)])
 
 
+class SpeakingGame(E2EGame):
+    def on_play_game(self):
+        self.speak("the game starts")
+
+
+class TestPlayedGameE2E(unittest.TestCase):
+    """The words said after "play" reach the game (#837)."""
+
+    PIPELINE = CONVERSE_PIPELINE + ADAPT_PIPELINE[:1]
+
+    @classmethod
+    def setUpClass(cls):
+        LOG.set_level("ERROR")
+        cls._saved_bus = SessionManager.bus
+        cls.mc = get_minicroft([GAME_ID], extra_skills={GAME_ID: SpeakingGame},
+                               default_pipeline=cls.PIPELINE)
+        cls.game = GAMES[-1]
+        time.sleep(1.0)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.mc.stop()
+        SessionManager.bus = cls._saved_bus
+
+    def first_word(self, session):
+        """Play the game, then say a word with the session that the client has."""
+        heard = []
+        self.mc.bus.on("speak", heard.append)
+        self.addCleanup(self.mc.bus.remove, "speak", heard.append)
+        self.addCleanup(self.game._playing.clear)
+        EVENTS.clear()
+        self.mc.bus.emit(Message(f"ovos.common_play.{GAME_ID}.play", {},
+                                 {"session": session.serialize(),
+                                  "skill_id": "ovos.common_play"}))
+        time.sleep(2.0)
+        # the client keeps the session of the last thing it heard
+        self.mc.bus.emit(Message("recognizer_loop:utterance",
+                                 {"utterances": ["banana"], "lang": "en-us"},
+                                 {"session": heard[-1].context["session"]}))
+        end = time.monotonic() + 10
+        while not EVENTS and time.monotonic() < end:
+            time.sleep(0.1)
+        self.assertEqual(EVENTS, [("game_command", "banana")])
+
+    def test_the_default_session_gets_its_first_word(self):
+        self.addCleanup(self.game.deactivate)
+        self.first_word(SessionManager.get_default_session())
+
+    @unittest.expectedFailure  # https://github.com/OpenVoiceOS/ovos-workshop/issues/845
+    def test_a_named_session_gets_its_first_word(self):
+        session = Session("satellite")
+        session.lang = "en-us"
+        session.pipeline = self.PIPELINE
+        self.first_word(session)
+
+
 class ThreadedGame(E2EGame):
     """A real bus client runs each handler on its own thread; so does this."""
 

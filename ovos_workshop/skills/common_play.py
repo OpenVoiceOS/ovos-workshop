@@ -514,7 +514,12 @@ class OVOSCommonPlaybackSkill(OVOSSkill):
         if self.__playback_handler:
             params = signature(self.__playback_handler).parameters
             kwargs = {"message": message} if "message" in params else {}
-            self.__playback_handler(**kwargs)
+            try:
+                self.__playback_handler(**kwargs)
+            except Exception:
+                # nothing plays, so nothing else clears the flag
+                self._playing.clear()
+                raise
             self.bus.emit(Message("ovos.common_play.player.state",
                                   {"state": PlayerState.PLAYING}))
         else:
