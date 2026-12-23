@@ -93,7 +93,9 @@ class TestConversationalGameSkill(ConverseCase):
         self.assertEqual(self.broadcast_ping(), [{"skill_id": self.skill_id, "result": False}])
 
     def test_playing_game_accepts(self):
-        self.skill._playing.sessions = {"default", "s1"}  # of ping and broadcast_ping
+        for session_id in ("default", "s1"):  # of ping and broadcast_ping
+            self.skill._playing.sessions[session_id] = Message(
+                "play", context={"session": Session(session_id).serialize()})
         self.assertEqual(self.ping(), [{"skill_id": self.skill_id, "can_handle": True}])
         self.assertEqual(self.broadcast_ping(), [{"skill_id": self.skill_id, "result": True}])
 

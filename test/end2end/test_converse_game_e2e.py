@@ -140,9 +140,10 @@ class TestConverseSlowCommonQueryE2E(unittest.TestCase):
 
     def test_unmatched_utterance_reaches_game_without_common_query(self):
         EVENTS.clear()
-        self.game._playing.sessions.add("e2e-slow-cq")
+        session = Session("e2e-slow-cq")
+        self.game._playing.sessions["e2e-slow-cq"] = Message(
+            "play", context={"session": session.serialize()})
         try:
-            session = Session("e2e-slow-cq")
             session.lang = "en-us"
             session.pipeline = self.pipeline
             session.converse_handlers = [{"skill_id": GAME_ID, "activated_at": time.time()}]
