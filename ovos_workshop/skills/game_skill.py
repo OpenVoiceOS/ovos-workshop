@@ -1,7 +1,7 @@
 import abc
 from typing import Optional, Dict, Iterable
 
-from ovos_bus_client.message import Message
+from ovos_bus_client.message import Message, dig_for_message
 from ovos_bus_client.session import SessionManager
 from ovos_bus_client.util import get_message_lang
 from ovos_utils.ocp import MediaType, MediaEntry, PlaybackType, Playlist, PlayerState
@@ -87,10 +87,14 @@ class OVOSGameSkill(OVOSCommonPlaybackSkill):
 
     @property
     def is_playing(self) -> bool:
+        """True while the session of the message being handled has a game,
+        paused or not. Without a message: while any session has one."""
         return self._playing.is_set()
 
     @property
     def is_paused(self) -> bool:
+        """True while the game of the session of the message being handled is
+        paused. Without a message: while a game of any session is paused."""
         return self._paused.is_set()
 
     @abc.abstractmethod
@@ -120,22 +124,51 @@ class OVOSGameSkill(OVOSCommonPlaybackSkill):
         """if your game has no save/load functionality you should
         speak a error dialog here"""
 
-    def stop_game(self):
-        """to be called by skills if they want to stop game programatically"""
-        if self.is_playing:
-            self._paused.clear()
-            self.gui.release()
-            self.log.debug("changing OCP state: PlayerState.STOPPED ")
-            self.bus.emit(Message("ovos.common_play.player.state",
-                                  {"state": PlayerState.STOPPED}))
-            self._playing.clear()
-            self.on_stop_game()
-            return True
-        return False
+    def stop_game(self, message: Optional[Message] = None) -> bool:
+        """to be called by skills if they want to stop game programatically
+
+        Ends the game of the session of `message`, by default the message
+        being handled. A thread or a timer has no message: there it ends the
+        game when only one session plays. When more than one plays it ends
+        none and logs an error, so give the message to the thread.
+
+        @return: True if a game was ended
+        """
+        message = message or dig_for_message()
+        if message is None:
+            session_id = self._playback_session()
+            if session_id is None:
+                if self.is_playing:
+                    self.log.error("More than one session plays: call stop_game(message)")
+                return False
+            message = self._message_of(session_id)
+        # the message is in this frame, so all below acts on its session
+        if not self.is_playing:
+            return False
+        self._paused.clear()
+        self.gui.release()
+        self.log.debug("changing OCP state: PlayerState.STOPPED ")
+        self.bus.emit(message.reply("ovos.common_play.player.state",
+                                    {"state": PlayerState.STOPPED}))
+        self._playing.clear()
+        self.on_stop_game()
+        return True
+
+    @staticmethod
+    def _message_of(session_id: str) -> Message:
+        return Message("", context={"session": {"session_id": session_id}})
 
     def stop(self) -> bool:
-        """NOTE: not meant to be called by the skill, this is a callback"""
-        return self.stop_game()
+        """NOTE: not meant to be called by the skill, this is a callback
+
+        Ends the game of the session of the message being handled. Without a
+        message, and when the skill shuts down, it ends the game of every
+        session."""
+        if not self._shutdown_done and dig_for_message() is not None:
+            return self.stop_game()
+        stopped = [self.stop_game(self._message_of(session_id))
+                   for session_id in list(self._playing.sessions)]
+        return any(stopped)
 
     def calc_intent(self, utterance: str, lang: str, timeout=1.0) -> Optional[Dict[str, str]]:
         """helper to check what intent would be selected by ovos-core"""

@@ -18,6 +18,8 @@ from threading import Event
 from typing import List, Callable, Optional, Dict
 
 from ovos_bus_client import Message
+from ovos_bus_client.message import dig_for_message
+from ovos_bus_client.session import DEFAULT_SESSION_ID, SessionManager
 from ovos_config.locations import get_xdg_cache_save_path
 from ovos_spec_tools import SpecMessage, standardize_lang
 from ovos_utils import camel_case_split
@@ -65,6 +67,27 @@ def get_non_properties(obj):
         return np
 
     return set(check_class(obj.__class__))
+
+
+class _SessionFlag:
+    """An Event for each session: `set`, `clear` and `is_set` act on the
+    session that `current_session` returns."""
+
+    def __init__(self, current_session: Callable[[], Optional[str]]):
+        self._current_session = current_session
+        self.sessions = set()
+
+    def set(self):
+        self.sessions.add(self._current_session() or DEFAULT_SESSION_ID)
+
+    def clear(self):
+        self.sessions.discard(self._current_session() or DEFAULT_SESSION_ID)
+
+    def is_set(self) -> bool:
+        session_id = self._current_session()
+        if session_id is None:
+            return bool(self.sessions)
+        return session_id in self.sessions
 
 
 class OVOSCommonPlaybackSkill(OVOSSkill):
@@ -118,8 +141,8 @@ class OVOSCommonPlaybackSkill(OVOSSkill):
         self.__prev_handler = prev_handler
         self.__resume_handler = resume_handler
         self._stop_event = Event()
-        self._playing = Event()
-        self._paused = Event()
+        self._playing = _SessionFlag(self._playback_session)
+        self._paused = _SessionFlag(self._playback_session)
         # TODO new default icon
         self.skill_icon = skill_icon or ""
 
@@ -128,6 +151,19 @@ class OVOSCommonPlaybackSkill(OVOSSkill):
         # lang -> label -> samples, to rebuild one language's matcher
         self._ocp_lang_ents: Dict[str, Dict[str, List[str]]] = {}
         super().__init__(*args, **kwargs)
+
+    def _playback_session(self) -> Optional[str]:
+        """The session whose playback the caller means.
+
+        It is the session of the message being handled. A thread or a timer
+        has no message: there it is the one session that plays, or None when
+        no session or more than one plays.
+        """
+        message = dig_for_message()
+        if message is not None:
+            return SessionManager.get(message).session_id
+        playing = list(self._playing.sessions)
+        return playing[0] if len(playing) == 1 else None
 
     def _read_skill_name_voc(self):
         """
@@ -515,8 +551,8 @@ class OVOSCommonPlaybackSkill(OVOSSkill):
             params = signature(self.__playback_handler).parameters
             kwargs = {"message": message} if "message" in params else {}
             self.__playback_handler(**kwargs)
-            self.bus.emit(Message("ovos.common_play.player.state",
-                                  {"state": PlayerState.PLAYING}))
+            self.bus.emit(message.reply("ovos.common_play.player.state",
+                                        {"state": PlayerState.PLAYING}))
         else:
             LOG.error(f"Playback requested but {self.skill_id} handler not "
                       "implemented")
@@ -536,8 +572,8 @@ class OVOSCommonPlaybackSkill(OVOSSkill):
             params = signature(self.__pause_handler).parameters
             kwargs = {"message": message} if "message" in params else {}
             if self.__pause_handler(**kwargs):
-                self.bus.emit(Message("ovos.common_play.player.state",
-                                      {"state": PlayerState.PAUSED}))
+                self.bus.emit(message.reply("ovos.common_play.player.state",
+                                            {"state": PlayerState.PAUSED}))
         else:
             LOG.error(f"Pause requested but {self.skill_id} handler not "
                       "implemented")
@@ -555,8 +591,8 @@ class OVOSCommonPlaybackSkill(OVOSSkill):
             params = signature(self.__resume_handler).parameters
             kwargs = {"message": message} if "message" in params else {}
             if self.__resume_handler(**kwargs):
-                self.bus.emit(Message("ovos.common_play.player.state",
-                                      {"state": PlayerState.PLAYING}))
+                self.bus.emit(message.reply("ovos.common_play.player.state",
+                                            {"state": PlayerState.PLAYING}))
         else:
             LOG.error(f"Resume requested but {self.skill_id} handler not "
                       "implemented")
@@ -585,8 +621,8 @@ class OVOSCommonPlaybackSkill(OVOSSkill):
             self._paused.clear()
             self.stop()
             self.gui.release()
-            self.bus.emit(Message("ovos.common_play.player.state",
-                                  {"state": PlayerState.STOPPED}))
+            self.bus.emit(message.reply("ovos.common_play.player.state",
+                                        {"state": PlayerState.STOPPED}))
             self._playing.clear()
 
     def __handle_stop_search(self, message):

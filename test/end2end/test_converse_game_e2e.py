@@ -140,7 +140,7 @@ class TestConverseSlowCommonQueryE2E(unittest.TestCase):
 
     def test_unmatched_utterance_reaches_game_without_common_query(self):
         EVENTS.clear()
-        self.game._playing.set()
+        self.game._playing.sessions.add("e2e-slow-cq")
         try:
             session = Session("e2e-slow-cq")
             session.lang = "en-us"
@@ -154,7 +154,7 @@ class TestConverseSlowCommonQueryE2E(unittest.TestCase):
                 time.sleep(0.1)
             time.sleep(3)
         finally:
-            self.game._playing.clear()
+            self.game._playing.sessions.clear()
         self.assertEqual(EVENTS, [("game_command", "what is the moon")])
 
 
