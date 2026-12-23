@@ -108,17 +108,10 @@ class OVOSGameSkill(OVOSCommonPlaybackSkill):
             super().set_context(context, word, origin,
                                 turns_remaining, expires_at)
             return
-        message = dig_for_message(max_records=50) or Message("")
-        session = SessionManager.get(message)
-        session.set_intent_context(context, word, scope="private",
-                                   owner_id=self.skill_id)
-        if session.session_id == "default":
-            # the orchestrator owns the default session, and it gives a decay
-            # field to what `add_context` carries
-            key = f"{self.skill_id}:{context}"
-            self.bus.emit(message.forward("ovos.session.sync", {"session": {
-                "session_id": "default",
-                "intent_context": {key: session.intent_context[key]}}}))
+        self.intent_service._set_context(
+            self.alphanumeric_skill_id + context, word, origin,
+            original_key=context, decay=False,
+            message=dig_for_message(max_records=50))
 
     def _remove_game_layers(self, message: Optional[Message] = None):
         """Remove, from the session of the current message, the intent layers
