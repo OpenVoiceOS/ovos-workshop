@@ -11,7 +11,7 @@ license = "apache-2.0"
 authors = [{name = "jarbasAi", email = "jarbasai@mailfence.com"}]
 requires-python = ">=3.11"
 dependencies = [
-    "ovos-utils>=0.15.19a1",  # ProcessStatus.unbind
+    "ovos-utils>=0.15.20a1",  # ProcessStatus.unbind; reads language tags without langcodes; FakeBus folds before handlers (ovos-utils#396) — keeps in-place add_context mutations alive so intent-layer gating works
     "ovos_bus_client>=2.11.2a1",  # legacy .intent dispatch-topic bridge (#271) — old containers keep hearing intents after the canonical-topic switch; also HandlerLifecycle done-signal util (#246) + singleton-registry SessionManager binds a message's session to that message (OVOS-CONTEXT-1 §5.3)
     "ovos-gui-api-client>=0.1.0",  # EnclosureAPI moved here; bus-client copy is a deprecation shim removed in bus-client 3.0.0
     "ovos-config>=0.0.12",

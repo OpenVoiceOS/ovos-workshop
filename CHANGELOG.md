@@ -1,5 +1,17 @@
 # Changelog
 
+## [9.10.23a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.10.23a1) (2026-12-23)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.10.22a1...9.10.23a1)
+
+**Closed issues:**
+
+- A repeating schedule runs its handler twice when the scheduler repeats a fire \(SCHEDULER-1 §5.1\) [\#818](https://github.com/OpenVoiceOS/ovos-workshop/issues/818)
+
+**Merged pull requests:**
+
+- fix: require the ovos-utils release that does not use langcodes [\#827](https://github.com/OpenVoiceOS/ovos-workshop/pull/827) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [9.10.22a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.10.22a1) (2026-12-23)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.10.21a4...9.10.22a1)
@@ -352,17 +364,9 @@
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.8.19a1...9.8.20a1)
 
-**Merged pull requests:**
-
-- fix: allow ovos-plugin-manager 3 [\#718](https://github.com/OpenVoiceOS/ovos-workshop/pull/718) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
-
 ## [9.8.19a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.8.19a1) (2026-10-20)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.8.18a1...9.8.19a1)
-
-**Merged pull requests:**
-
-- fix: create directories with exist\_ok [\#719](https://github.com/OpenVoiceOS/ovos-workshop/pull/719) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
 
 ## [9.8.18a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.8.18a1) (2026-10-20)
 
@@ -526,15 +530,15 @@
 
 ## [9.8.0a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.8.0a1) (2026-09-09)
 
-[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.7.4a1...9.8.0a1)
-
-## [9.7.4a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.7.4a1) (2026-09-08)
-
-[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.7.3a1...9.7.4a1)
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.7.3a1...9.8.0a1)
 
 ## [9.7.3a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.7.3a1) (2026-09-08)
 
-[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.7.2a1...9.7.3a1)
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.7.4a1...9.7.3a1)
+
+## [9.7.4a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.7.4a1) (2026-09-08)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.7.2a1...9.7.4a1)
 
 ## [9.7.2a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.7.2a1) (2026-09-08)
 
