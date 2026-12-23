@@ -171,12 +171,13 @@ class OVOSGameSkill(OVOSCommonPlaybackSkill):
     def _pause_game(self, message: Message):
         """Pause, and take the layer intents out of reach until the resume."""
         session = SessionManager.get(message)
-        layers = [layer for layer in self.intent_layers._layers
-                  if self.intent_layers.is_active(layer, session)]
-        if layers:
+        # a second pause would store, and turn off, only what the first one left on
+        if session.session_id not in self._paused_layers:
+            layers = [layer for layer in self.intent_layers._layers
+                      if self.intent_layers.is_active(layer, session)]
             self._paused_layers[session.session_id] = layers
-        for layer in layers:
-            self.intent_layers.deactivate_layer(layer)
+            for layer in layers:
+                self.intent_layers.deactivate_layer(layer)
         # called last, so that a layer it activates, such as a pause menu, stays
         kwargs = {"message": message} \
             if "message" in signature(self.on_pause_game).parameters else {}

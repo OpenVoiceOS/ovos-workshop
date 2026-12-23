@@ -177,6 +177,12 @@ Auto-save is triggered in three places:
 - When the game is abandoned due to inactivity (`ConversationalGameSkill.handle_deactivate`).
 - When `stop()` is called (`ConversationalGameSkill.stop`).
 
+### Layers during a pause
+
+A pause turns off the intent layers that are active in the session and stores them. A resume turns them on again. A second pause before the resume changes no layer, so a pause menu layer stays on.
+
+`ovos-media` sends pause, resume and stop with the stored play message. For a named session, the layers that the session activated after play are not in that message, so a pause does not turn them off.
+
 ### `can_converse()`
 
 `ConversationalGameSkill.can_converse` is the converse decision. ovos-core stops the pipeline when a skill answers `True`, and it does not read the return value of `converse()`. So `can_converse` returns `False` when no game is playing, when the game is paused, and when one of the skill's own intents matches the utterance. In every other case it returns `True`, and `converse()` pipes the utterance to `on_game_command()`.
