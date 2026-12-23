@@ -1,5 +1,6 @@
 import abc
-from typing import Optional, Dict, Iterable
+from inspect import signature
+from typing import Optional, Dict, Iterable, List
 
 from ovos_bus_client.message import Message, dig_for_message
 from ovos_bus_client.session import SessionManager
@@ -41,11 +42,13 @@ class OVOSGameSkill(OVOSCommonPlaybackSkill):
         """IMPORTANT: contents of skill_voc_filename are crucial for intent matching
         without that ocp_pipeline might not recognize the skill as a game"""
         self.game_image = game_image
+        # session_id -> the intent layers that were active at the pause
+        self._paused_layers: Dict[str, List[str]] = {}
         super().__init__(skill_icon=skill_icon, skill_voc_filename=skill_voc_filename,
                          supported_media=[MediaType.GAME],
                          playback_handler=self.on_play_game,
-                         pause_handler=self.on_pause_game,
-                         resume_handler=self.on_resume_game,
+                         pause_handler=self._pause_game,
+                         resume_handler=self._resume_game,
                          *args, **kwargs)
 
     @ocp_featured_media()
@@ -133,10 +136,6 @@ class OVOSGameSkill(OVOSCommonPlaybackSkill):
                     "expires_at" not in entry and "turns_remaining" not in entry:
                 self.intent_layers.deactivate_layer(key[len(prefix):])
 
-    def _before_playback(self):
-        # a game starts with no layer of an earlier game
-        self._remove_game_layers()
-
     @abc.abstractmethod
     def on_play_game(self):
         """called by ocp_pipeline when 'play XXX' matches the game"""
@@ -164,10 +163,38 @@ class OVOSGameSkill(OVOSCommonPlaybackSkill):
         """if your game has no save/load functionality you should
         speak a error dialog here"""
 
+    def _before_playback(self):
+        # a game starts with no layer of an earlier game, paused or not
+        self._paused_layers.pop(SessionManager.get().session_id, None)
+        self._remove_game_layers()
+
+    def _pause_game(self, message: Message):
+        """Pause, and take the layer intents out of reach until the resume."""
+        session = SessionManager.get(message)
+        layers = [layer for layer in self.intent_layers._layers
+                  if self.intent_layers.is_active(layer, session)]
+        if layers:
+            self._paused_layers[session.session_id] = layers
+        for layer in layers:
+            self.intent_layers.deactivate_layer(layer)
+        # called last, so that a layer it activates, such as a pause menu, stays
+        kwargs = {"message": message} \
+            if "message" in signature(self.on_pause_game).parameters else {}
+        return self.on_pause_game(**kwargs)
+
+    def _resume_game(self, message: Message):
+        session_id = SessionManager.get(message).session_id
+        for layer in self._paused_layers.pop(session_id, []):
+            self.intent_layers.activate_layer(layer)
+        kwargs = {"message": message} \
+            if "message" in signature(self.on_resume_game).parameters else {}
+        return self.on_resume_game(**kwargs)
+
     def stop_game(self):
         """to be called by skills if they want to stop game programatically"""
         if self.is_playing:
             self._paused.clear()
+            self._paused_layers.pop(SessionManager.get().session_id, None)
             self.gui.release()
             self.log.debug("changing OCP state: PlayerState.STOPPED ")
             self.bus.emit(Message("ovos.common_play.player.state",
