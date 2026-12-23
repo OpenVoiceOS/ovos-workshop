@@ -305,7 +305,9 @@ class IntentLayers:
     def reset(self):
         """Deactivate every layer (remove all layer contexts)."""
         LOG.info("Resetting layers")
-        for layer_name in list(self._active_layers):
+        # every known layer: `active_layers` is one list for all sessions, so
+        # a reset in another session may have emptied it
+        for layer_name in list(self._layers):
             self.deactivate_layer(layer_name)
 
     disable = reset
