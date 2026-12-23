@@ -262,8 +262,12 @@ class ConversationalGameSkill(OVOSGameSkill, ConversationalSkill):
                 intent.get("intent_name") in self.PLAYER_CONTROL_INTENTS:
             return False
         # "play <name of this game>" starts the game again. Another "play"
-        # sentence, such as "play the ace", can be a move.
+        # sentence, such as "play the ace", can be a move. OCP answers
+        # "ocp:play" for some sentences with no play request too, and only a
+        # play request lists the named skills. OCP compares names by
+        # substring, so `voc_match` checks for the whole word.
         return not (intent.get("intent_name") == "ocp:play" and
+                    self.skill_id in (intent.get("skills") or []) and
                     self.voc_match(utterances[0], self.skill_voc_filename,
                                    lang=message.data.get("lang")))
 
