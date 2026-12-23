@@ -511,6 +511,7 @@ class OVOSCommonPlaybackSkill(OVOSSkill):
         """
         self._playing.set()
         self._paused.clear()
+        self._before_playback()
         if self.__playback_handler:
             params = signature(self.__playback_handler).parameters
             kwargs = {"message": message} if "message" in params else {}
@@ -520,6 +521,9 @@ class OVOSCommonPlaybackSkill(OVOSSkill):
         else:
             LOG.error(f"Playback requested but {self.skill_id} handler not "
                       "implemented")
+
+    def _before_playback(self):
+        """Runs on each play request, before the playback handler."""
 
     def __handle_ocp_pause(self, message):
         """

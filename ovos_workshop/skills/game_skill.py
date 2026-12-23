@@ -1,4 +1,5 @@
 import abc
+from inspect import signature
 from typing import Optional, Dict, Iterable, List
 
 from ovos_bus_client.message import Message
@@ -122,23 +123,31 @@ class OVOSGameSkill(OVOSCommonPlaybackSkill):
         """if your game has no save/load functionality you should
         speak a error dialog here"""
 
-    def _pause_game(self):
+    def _before_playback(self):
+        # a game starts again: the layers of a pause belong to the game before
+        self._paused_layers.pop(SessionManager.get().session_id, None)
+
+    def _pause_game(self, message: Message):
         """Pause, and take the layer intents out of reach until the resume."""
-        result = self.on_pause_game()
-        session = SessionManager.get()
+        session = SessionManager.get(message)
         layers = [layer for layer in self.intent_layers._layers
                   if self.intent_layers.is_active(layer, session)]
         if layers:
             self._paused_layers[session.session_id] = layers
         for layer in layers:
             self.intent_layers.deactivate_layer(layer)
-        return result
+        # called last, so that a layer it activates, such as a pause menu, stays
+        kwargs = {"message": message} \
+            if "message" in signature(self.on_pause_game).parameters else {}
+        return self.on_pause_game(**kwargs)
 
-    def _resume_game(self):
-        session_id = SessionManager.get().session_id
+    def _resume_game(self, message: Message):
+        session_id = SessionManager.get(message).session_id
         for layer in self._paused_layers.pop(session_id, []):
             self.intent_layers.activate_layer(layer)
-        return self.on_resume_game()
+        kwargs = {"message": message} \
+            if "message" in signature(self.on_resume_game).parameters else {}
+        return self.on_resume_game(**kwargs)
 
     def stop_game(self):
         """to be called by skills if they want to stop game programatically"""
