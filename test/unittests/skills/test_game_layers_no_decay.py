@@ -5,7 +5,6 @@ from unittest.mock import patch
 
 from ovos_bus_client import Message
 from ovos_bus_client.session import Session, SessionManager
-from ovos_config.config import Configuration
 from ovos_utils.fakebus import FakeBus
 
 from ovos_workshop.decorators import layer_intent
@@ -77,7 +76,10 @@ class TestGameLayerDecay(unittest.TestCase):
             "intent_context": {KEY: {"value": "layer_question"}}})
 
     def test_the_layer_outlasts_the_context_timeout(self):
-        with patch.dict(Configuration(), {"context": {"timeout": 0.0001}}):
+        # `patch.dict` on Configuration() would leave the value in its patch
+        # layer for the tests that run later
+        with patch("ovos_workshop.intents.Configuration",
+                   return_value={"context": {"timeout": 0.0001}}):
             session = self.emit(PLAY, Session("a"))
             time.sleep(0.05)
             self.assertTrue(
