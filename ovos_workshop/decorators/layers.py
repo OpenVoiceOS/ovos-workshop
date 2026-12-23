@@ -20,6 +20,8 @@ from functools import wraps
 from typing import Optional, List
 
 from ovos_bus_client import MessageBusClient
+from ovos_bus_client.message import Message, dig_for_message
+from ovos_bus_client.session import SessionManager
 from ovos_utils.log import LOG
 
 
@@ -201,6 +203,11 @@ def layer_intent(intent_parser: callable, layer_name: str):
     return real_decorator
 
 
+# a skill can call a layer method from deep in its own code, and the default
+# of dig_for_message (10 frames) does not reach the handler from there
+_MESSAGE_SEARCH_DEPTH = 50
+
+
 class IntentLayers:
     """Manage intent layers via intent context.
 
@@ -213,7 +220,6 @@ class IntentLayers:
         self._skill = None
         # layer_name (skill-id-prefixed) -> list of intent names (informational)
         self._layers = {}
-        self._active_layers = []
 
     def bind(self, skill: object):
         if skill:
@@ -234,7 +240,13 @@ class IntentLayers:
 
     @property
     def active_layers(self) -> List[str]:
-        return self._active_layers
+        """The layers that are active in the session of the current message,
+        or in the default session when there is no message.
+
+        Each read gives a new list, so a change to it has no effect: use
+        `activate_layer` and `deactivate_layer`.
+        """
+        return [layer for layer in self._layers if self.is_active(layer)]
 
     def _full_name(self, layer_name: str) -> str:
         if not layer_name.startswith(f"{self.skill_id}:"):
@@ -255,13 +267,28 @@ class IntentLayers:
         self._layers[layer_name] += intent_list
         LOG.info(f"Adding {intent_list} to {layer_name}")
 
-    def activate_layer(self, layer_name: str):
-        """Activate a layer by setting its intent context."""
+    def _message_to_write(self, layer_name: str,
+                          message: Optional[Message]) -> Optional[Message]:
+        """The message whose session a layer change goes to."""
+        message = message or dig_for_message(max_records=_MESSAGE_SEARCH_DEPTH)
+        # before the skill is ready (initialize) there is no message to find
+        if message is None and self.skill and self.skill.status.check_ready():
+            LOG.warning(f"no message found for layer '{layer_name}', so the "
+                        "default session changes: pass `message` to the layer "
+                        "method")
+        return message
+
+    def activate_layer(self, layer_name: str,
+                       message: Optional[Message] = None):
+        """Activate a layer by setting its intent context.
+
+        The session is the one of `message`, or of the message being handled.
+        """
         layer_name = self._full_name(layer_name)
         if layer_name in self._layers:
             LOG.info("activating layer named: " + layer_name)
-            if layer_name not in self._active_layers:
-                self._active_layers.append(layer_name)
+            # `set_context` takes the message from this frame
+            message = self._message_to_write(layer_name, message)
             if self.skill:
                 token = layer_context_token(self._bare_name(layer_name))
                 # the word is the token itself so adapt has a value to inject
@@ -269,24 +296,25 @@ class IntentLayers:
         else:
             LOG.debug("no layer named: " + layer_name)
 
-    def deactivate_layer(self, layer_name: str):
+    def deactivate_layer(self, layer_name: str,
+                         message: Optional[Message] = None):
         """Deactivate a layer by removing its intent context."""
         layer_name = self._full_name(layer_name)
         if layer_name in self._layers:
             LOG.info("deactivating layer named: " + layer_name)
-            if layer_name in self._active_layers:
-                self._active_layers.remove(layer_name)
+            message = self._message_to_write(layer_name, message)
             if self.skill:
                 self.skill.remove_context(
                     layer_context_token(self._bare_name(layer_name)))
         else:
             LOG.debug("no layer named: " + layer_name)
 
-    def remove_layer(self, layer_name: str):
+    def remove_layer(self, layer_name: str,
+                     message: Optional[Message] = None):
         """Forget a layer entirely (deactivating it first)."""
         layer_name = self._full_name(layer_name)
         if layer_name in self._layers:
-            self.deactivate_layer(layer_name)
+            self.deactivate_layer(layer_name, message)
             LOG.info("removing layer named: " + layer_name)
             self._layers.pop(layer_name)
         else:
@@ -302,40 +330,29 @@ class IntentLayers:
         else:
             self.update_layer(layer_name, intent_list)
 
-    def reset(self):
+    def reset(self, message: Optional[Message] = None):
         """Deactivate every layer (remove all layer contexts)."""
         LOG.info("Resetting layers")
-        for layer_name in list(self._active_layers):
-            self.deactivate_layer(layer_name)
+        # every known layer: `active_layers` is one list for all sessions, so
+        # a reset in another session may have emptied it
+        for layer_name in list(self._layers):
+            self.deactivate_layer(layer_name, message)
 
     disable = reset
 
     def is_active(self, layer_name: str, session=None) -> bool:
         """True if the layer is active.
 
-        Layer gating is per-session: the context of `session`, or of the
-        current message's session, decides. With no session, the skill-level
-        `active_layers` list decides.
+        Layer gating is per-session: the context of `session` decides, or of
+        the current message's session, or of the default session.
         """
         layer_name = self._full_name(layer_name)
-        sess = session or self._current_session()
-        if sess is not None:
-            token = layer_context_token(self._bare_name(layer_name))
-            alnum_id = self.skill.alphanumeric_skill_id if self.skill else ""
-            full_token = alnum_id + token
-            return any(c.get("key") == token or
-                       full_token in [d[1] for d in c.get("data", [])]
-                       for c in sess.context.get_context())
-        return layer_name in self.active_layers
-
-    def _current_session(self):
-        """Resolve the current message's session, if any."""
-        try:
-            from ovos_bus_client.message import dig_for_message
-            from ovos_bus_client.session import SessionManager
-            msg = dig_for_message()
-            if msg is not None:
-                return SessionManager.get(msg)
-        except Exception:
-            pass
-        return None
+        sess = session or SessionManager.get(
+            dig_for_message(max_records=_MESSAGE_SEARCH_DEPTH))
+        token = layer_context_token(self._bare_name(layer_name))
+        alnum_id = self.skill.alphanumeric_skill_id if self.skill else ""
+        full_token = alnum_id + token
+        # `full_token` names the skill: the value of an entry is the bare
+        # token, which every skill with a layer of this name shares
+        return any(full_token in [d[1] for d in c.get("data", [])]
+                   for c in sess.context.get_context())

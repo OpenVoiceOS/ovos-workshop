@@ -12,17 +12,31 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 """Extended tests for ovos_workshop/decorators/layers.py — IntentLayers and decorators."""
+import re
 import unittest
 from unittest.mock import MagicMock
+
+from ovos_bus_client.session import SessionManager
 
 
 class TestIntentLayers(unittest.TestCase):
     """Tests for the IntentLayers class."""
 
+    def setUp(self) -> None:
+        SessionManager.get_default_session().clear_intent_context()
+        self.addCleanup(SessionManager.get_default_session().clear_intent_context)
+
     def _make_layers(self, skill_id: str = "test.skill") -> "IntentLayers":
         from ovos_workshop.decorators.layers import IntentLayers
         mock_skill = MagicMock()
         mock_skill.skill_id = skill_id
+        mock_skill.alphanumeric_skill_id = re.sub(r"\W", "_", skill_id)
+        mock_skill.set_context.side_effect = \
+            lambda token, word: SessionManager.get().set_intent_context(
+                token, word, scope="private", owner_id=skill_id)
+        mock_skill.remove_context.side_effect = \
+            lambda token: SessionManager.get().remove_intent_context(
+                token, scope="private", owner_id=skill_id)
         layers = IntentLayers()
         layers.bind(mock_skill)
         return layers

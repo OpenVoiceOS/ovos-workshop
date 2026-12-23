@@ -102,6 +102,20 @@ self.intent_layers.replace_layer("new_mode")
 self.intent_layers.reset()
 ```
 
+The session holds the state of the layers, as entries in `session.intent_context`.
+`active_layers` and `is_active` read the session of the current message. A call
+with no message, for example from a timer thread, reads the default session. A
+layer that expires, or that another component removes from the session, is not
+in the list.
+
+`activate_layer`, `deactivate_layer`, `remove_layer` and `reset` take an optional
+`message`. Without it they use the message of the running handler. A thread or a
+timer has no such message: give it the message. A change with no message goes to
+the default session, and after `initialize()` it logs a warning.
+
+Each read of `active_layers` gives a new list. A change to that list has no
+effect: use `activate_layer` and `deactivate_layer`.
+
 ## Registering a Layer Programmatically
 
 ```python
