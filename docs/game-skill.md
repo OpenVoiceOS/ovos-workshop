@@ -96,6 +96,10 @@ Call this from within your skill code when you need to programmatically stop the
 
 Returns `True` if the game was stopped, `False` if it was already stopped.
 
+### `can_stop()`
+
+ovos-core asks each skill whether it has something to stop. `OVOSGameSkill.can_stop` answers `True` while the game is played, paused or not, and ovos-core then calls `stop()`. Override it when the skill has other things to stop.
+
 ### `calc_intent()`
 
 `OVOSGameSkill.calc_intent` is defined in `ovos_workshop/skills/game_skill.py:138`.
@@ -171,7 +175,7 @@ Auto-save is triggered in three places:
 
 ### `can_converse()`
 
-`ConversationalGameSkill.can_converse` is the converse decision. ovos-core stops the pipeline when a skill answers `True`, and it does not read the return value of `converse()`. So `can_converse` returns `False` when no game is playing, when the game is paused, and when one of the skill's own intents matches the utterance. In every other case it returns `True`, and `converse()` pipes the utterance to `on_game_command()`.
+`ConversationalGameSkill.can_converse` is the converse decision. ovos-core stops the pipeline when a skill answers `True`, and it does not read the return value of `converse()`. So `can_converse` returns `False` when no game is playing, when the game is paused, and when one of the skill's own intents matches the utterance. In every other case it returns `True`, and `converse()` pipes the utterance to `on_game_command()`. Each utterance travels in its own `<skill_id>.game_cmd` message, so two people who play at the same moment do not get each other's commands.
 
 The own-intent probe skips the pipeline stages listed in `PROBE_EXCLUDED_STAGES` (converse, common-query and fallback) and waits at most `PROBE_TIMEOUT` seconds. A subclass can change both attributes.
 

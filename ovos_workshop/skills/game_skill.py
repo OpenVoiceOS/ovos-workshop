@@ -149,8 +149,16 @@ class OVOSGameSkill(OVOSCommonPlaybackSkill):
             return None
         return response.data["intent"]
 
+    def can_stop(self, message: Message) -> bool:
+        """A game can be stopped while it is played, paused or not."""
+        return self.is_playing
+
 
 class ConversationalGameSkill(OVOSGameSkill, ConversationalSkill):
+
+    def _register_system_event_handlers(self):
+        super()._register_system_event_handlers()
+        self.add_event(f"{self.skill_id}.game_cmd", self._async_cmd, speak_errors=False)
 
     def on_save_game(self):
         """skills can override method to implement functioonality"""
@@ -262,7 +270,6 @@ class ConversationalGameSkill(OVOSGameSkill, ConversationalSkill):
                 self.log.error(f"Autosave failed: {e}")
 
             # do this async so converse executes faster
-            self.bus.once(f"{self.skill_id}.game_cmd", self._async_cmd)
             self.bus.emit(message.forward(f"{self.skill_id}.game_cmd", message.data))
             return True
         except Exception as e:
