@@ -1,5 +1,46 @@
 # Changelog
 
+## [9.10.23a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.10.23a1) (2026-12-23)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.10.22a1...9.10.23a1)
+
+**Closed issues:**
+
+- A repeating schedule runs its handler twice when the scheduler repeats a fire \(SCHEDULER-1 §5.1\) [\#818](https://github.com/OpenVoiceOS/ovos-workshop/issues/818)
+
+**Merged pull requests:**
+
+- fix: require the ovos-utils release that does not use langcodes [\#827](https://github.com/OpenVoiceOS/ovos-workshop/pull/827) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
+## [9.10.22a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.10.22a1) (2026-12-23)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.10.21a4...9.10.22a1)
+
+**Merged pull requests:**
+
+- fix: one failing OCP search handler no longer silences the skill [\#825](https://github.com/OpenVoiceOS/ovos-workshop/pull/825) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
+## [9.10.21a4](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.10.21a4) (2026-12-22)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.10.21a3...9.10.21a4)
+
+**Merged pull requests:**
+
+- chore: drop the unused langcodes requirement [\#821](https://github.com/OpenVoiceOS/ovos-workshop/pull/821) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
+## [9.10.21a3](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.10.21a3) (2026-12-22)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.10.21a2...9.10.21a3)
+
+## [9.10.21a2](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.10.21a2) (2026-12-22)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.10.21a1...9.10.21a2)
+
+**Merged pull requests:**
+
+- test: strict xfail for the second speech stop of send\_stop\_signal \(\#778\) [\#817](https://github.com/OpenVoiceOS/ovos-workshop/pull/817) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+- translate\(da-DK\): vouch for no\_media\_available [\#812](https://github.com/OpenVoiceOS/ovos-workshop/pull/812) ([andlo](https://github.com/andlo))
+
 ## [9.10.21a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.10.21a1) (2026-12-12)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.10.20a1...9.10.21a1)
@@ -323,44 +364,21 @@
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.8.19a1...9.8.20a1)
 
-**Merged pull requests:**
-
-- fix: allow ovos-plugin-manager 3 [\#718](https://github.com/OpenVoiceOS/ovos-workshop/pull/718) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
-
 ## [9.8.19a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.8.19a1) (2026-10-20)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.8.18a1...9.8.19a1)
-
-**Merged pull requests:**
-
-- fix: create directories with exist\_ok [\#719](https://github.com/OpenVoiceOS/ovos-workshop/pull/719) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
 
 ## [9.8.18a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.8.18a1) (2026-10-20)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.8.17a1...9.8.18a1)
 
-**Merged pull requests:**
-
-- fix: make pyproject.toml parse again [\#716](https://github.com/OpenVoiceOS/ovos-workshop/pull/716) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
-
 ## [9.8.17a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.8.17a1) (2026-10-15)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.8.16a2...9.8.17a1)
 
-**Merged pull requests:**
-
-- fix: plain skills decline the converse poll again \(regression from \#339\) [\#714](https://github.com/OpenVoiceOS/ovos-workshop/pull/714) ([mikejgray](https://github.com/mikejgray))
-
 ## [9.8.16a2](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.8.16a2) (2026-10-14)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.8.16a1...9.8.16a2)
-
-**Merged pull requests:**
-
-- perf: an exact language-directory match skips scoring every other name [\#711](https://github.com/OpenVoiceOS/ovos-workshop/pull/711) ([goldyfruit](https://github.com/goldyfruit))
-- perf: dedupe a vocabulary's keyword samples with a set [\#710](https://github.com/OpenVoiceOS/ovos-workshop/pull/710) ([goldyfruit](https://github.com/goldyfruit))
-- docs: a file deleted inside the revalidation window is still returned [\#709](https://github.com/OpenVoiceOS/ovos-workshop/pull/709) ([goldyfruit](https://github.com/goldyfruit))
-- refactor: initialise the vocabulary memo in \_\_init\_\_, no getattr [\#708](https://github.com/OpenVoiceOS/ovos-workshop/pull/708) ([goldyfruit](https://github.com/goldyfruit))
 
 ## [9.8.16a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.8.16a1) (2026-10-08)
 
@@ -512,15 +530,15 @@
 
 ## [9.8.0a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.8.0a1) (2026-09-09)
 
-[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.7.4a1...9.8.0a1)
-
-## [9.7.4a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.7.4a1) (2026-09-08)
-
-[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.7.3a1...9.7.4a1)
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.7.3a1...9.8.0a1)
 
 ## [9.7.3a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.7.3a1) (2026-09-08)
 
-[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.7.2a1...9.7.3a1)
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.7.4a1...9.7.3a1)
+
+## [9.7.4a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.7.4a1) (2026-09-08)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.7.2a1...9.7.4a1)
 
 ## [9.7.2a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.7.2a1) (2026-09-08)
 
@@ -1532,15 +1550,15 @@
 
 ## [0.0.16a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/0.0.16a1) (2023-12-29)
 
-[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/0.0.15...0.0.16a1)
-
-## [0.0.15](https://github.com/OpenVoiceOS/ovos-workshop/tree/0.0.15) (2023-12-29)
-
-[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/0.0.15a6...0.0.15)
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/0.0.15a6...0.0.16a1)
 
 ## [0.0.15a6](https://github.com/OpenVoiceOS/ovos-workshop/tree/0.0.15a6) (2023-12-29)
 
-[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/0.0.15a5...0.0.15a6)
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/0.0.15...0.0.15a6)
+
+## [0.0.15](https://github.com/OpenVoiceOS/ovos-workshop/tree/0.0.15) (2023-12-29)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/0.0.15a5...0.0.15)
 
 ## [0.0.15a5](https://github.com/OpenVoiceOS/ovos-workshop/tree/0.0.15a5) (2023-12-29)
 
