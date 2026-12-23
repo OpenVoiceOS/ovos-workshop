@@ -149,8 +149,24 @@ class OVOSGameSkill(OVOSCommonPlaybackSkill):
             return None
         return response.data["intent"]
 
+    def can_stop(self, message: Message) -> bool:
+        """A game can be stopped while it is played, paused or not."""
+        return self.is_playing
+
 
 class ConversationalGameSkill(OVOSGameSkill, ConversationalSkill):
+    """A game that gets each utterance while it is played.
+
+    Each command runs in its own thread, so `on_game_command` can run for two
+    sessions at the same time. A skill with one game engine for all sessions
+    must protect it with a lock.
+    """
+
+    def _register_system_event_handlers(self):
+        super()._register_system_event_handlers()
+        self.add_event(f"{self.skill_id}.game_cmd", self._handle_game_cmd, speak_errors=False)
+        self.add_event(f"ovos.common_play.{self.skill_id}.play",
+                       self._activate_on_play, speak_errors=False)
 
     def on_save_game(self):
         """skills can override method to implement functioonality"""
@@ -159,11 +175,6 @@ class ConversationalGameSkill(OVOSGameSkill, ConversationalSkill):
     def on_load_game(self):
         """skills can override method to implement functioonality"""
         self.speak_dialog("cant_load_game")
-
-    def _register_system_event_handlers(self):
-        super()._register_system_event_handlers()
-        self.add_event(f"ovos.common_play.{self.skill_id}.play",
-                       self._activate_on_play, speak_errors=False)
 
     def _activate_on_play(self, message: Message):
         # the "play" dispatch belongs to OCP, so nothing else puts the game in
@@ -236,6 +247,11 @@ class ConversationalGameSkill(OVOSGameSkill, ConversationalSkill):
         if self.settings.get("auto_save", False) and self.save_is_implemented:
             self.on_save_game()
 
+    def _handle_game_cmd(self, message: Message):
+        # a skill with its own converse() can send this topic to its own handler
+        if message.context.get("game_cmd_from") == self.skill_id:
+            self._async_cmd(message)
+
     def _async_cmd(self, message: Message):
         utterance = message.data["utterances"][0]
         lang = get_message_lang(message)
@@ -272,8 +288,9 @@ class ConversationalGameSkill(OVOSGameSkill, ConversationalSkill):
                 self.log.error(f"Autosave failed: {e}")
 
             # do this async so converse executes faster
-            self.bus.once(f"{self.skill_id}.game_cmd", self._async_cmd)
-            self.bus.emit(message.forward(f"{self.skill_id}.game_cmd", message.data))
+            command = message.forward(f"{self.skill_id}.game_cmd", message.data)
+            command.context["game_cmd_from"] = self.skill_id
+            self.bus.emit(command)
             return True
         except Exception as e:
             self.log.exception(f"Unexpected error in game converse: {e}")
