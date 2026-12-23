@@ -1368,6 +1368,8 @@ class OVOSSkill:
             self._shutdown_done = True
         if hasattr(self, 'status'):
             self.status.set_stopping()
+            # a reloaded copy of this skill answers the same status queries
+            self.status.unbind()
         try:
             # Allow skill to handle `stop` actions before shutting things down
             self.stop()
