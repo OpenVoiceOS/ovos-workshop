@@ -218,10 +218,9 @@ class TestAutoEntityConfigGate(unittest.TestCase):
         # must be set BEFORE construction, and restored right after so it
         # can't leak "disabled" into other tests' skills.
         from ovos_config.config import Configuration
-        original = Configuration().get("skills", {}).get(
-            "auto_register_entity_files", True)
-        Configuration().setdefault("skills", {})[
-            "auto_register_entity_files"] = False
+        config = Configuration()
+        original = config["skills"].get("auto_register_entity_files", True)
+        config["skills"] = {**config["skills"], "auto_register_entity_files": False}
         try:
             bus = _make_bus()
             skill = _make_skill(bus, skill_id="autoentity.disabled.test")
@@ -230,8 +229,8 @@ class TestAutoEntityConfigGate(unittest.TestCase):
             self.assertNotIn("game", names)
             self.assertNotIn("unused", names)
         finally:
-            Configuration().setdefault("skills", {})[
-                "auto_register_entity_files"] = original
+            config["skills"] = {**config["skills"],
+                                "auto_register_entity_files": original}
 
     def test_enabled_by_default(self):
         bus = _make_bus()
