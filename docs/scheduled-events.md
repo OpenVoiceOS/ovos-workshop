@@ -30,7 +30,11 @@ Give `name` to each event that you want to cancel. A repeating event whose name
 the skill already scheduled is ignored. Cancel it first to replace it.
 
 The methods send the request from a second thread and do not wait. A failure
-goes to the log. `get_scheduled_event_status` waits for the answer.
+goes to the log.
+
+`get_scheduled_event_status` waits for the answer. It raises an error when no
+scheduler answers. With the older scheduler messages (see below), it also raises
+an error for a name that is not scheduled.
 
 ```python
 from ovos_workshop.decorators import intent_handler
