@@ -1,83 +1,75 @@
-# Skill Settings
+# Settings
 
-Settings provide per-skill persistent key-value storage backed by a JSON file.
+<!-- agent-hint
+covers: settings.json, defaults, change callback, private settings, settings keys the library reads
+source: ovos_workshop/skills/ovos.py, ovos_workshop/settings.py
+generated: no
+verify: python3 docs/check_examples.py
+see: filesystem.md
+-->
 
-## Storage Location
+This page describes where a skill keeps its settings and how it reacts to a
+change.
 
-```
-~/.config/ovos/skills/<skill_id>/settings.json
-```
+## The settings file
 
-For `OVOSAbstractApplication`:
-```
-~/.config/ovos/apps/<skill_id>/settings.json
-```
+`self.settings` is a JSON file at
+`~/.config/mycroft/skills/<skill_id>/settings.json`. The base folder follows
+the XDG variables and the OpenVoiceOS configuration folder name.
 
-## Accessing Settings
+Assign keys as in a dictionary. The library stores changed settings after each
+handler and at shutdown. `self.settings.store()` stores them at once.
 
-`self.settings` is a `JsonStorage` dict-like object. Read and write as a normal dict:
+To give default values, pass a dictionary as `settings` to the constructor of
+the base class. A key that the file does not have gets the default.
 
-```python
-# Read with default
-name = self.settings.get("username", "stranger")
+## Changes at run time
 
-# Write
-self.settings["username"] = "Alice"
+`ovos-core` watches the settings files and emits
+`ovos.skills.settings_changed`. The skill then reads its file again. A
+`mycroft.skills.settings.changed` message can also carry new values.
 
-# Persist immediately (normally auto-saved on shutdown)
-self.settings.store()
-```
-
-Do not replace the whole `self.settings` dict: update individual keys:
-
-```python
-# WRONG
-self.settings = {"key": "value"}
-
-# CORRECT
-self.settings["key"] = "value"
-```
-
-## Default Values
-
-Pass defaults as a dict to `super().__init__` or set them as initial values in `__init__`. These are only applied if the key does not already exist in the stored settings:
+Set `settings_change_callback` to a function that takes no argument. The skill
+calls it after a change.
 
 ```python
-class MySkill(OVOSSkill):
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
-        # Prefer setting defaults in settings.json (settingsmeta.json) instead
+from ovos_workshop.skills.ovos import OVOSSkill
+
+
+class UnitSkill(OVOSSkill):
+    def initialize(self):
+        self.settings_change_callback = self.on_settings_changed
+        self.on_settings_changed()
+
+    def on_settings_changed(self):
+        self.unit = self.settings.get("unit", "metric")
 ```
 
-The `__mycroft_skill_firstrun` key is managed automatically to track first-run state.
+The skill starts its own file watcher when `monitor_own_settings` is `True`,
+and after a `mycroft.skills.settings.changed` message. Use it in a process that
+has no `ovos-core` to watch the file.
 
-## Change Callback
+## Keys that the library reads
 
-Set `self.settings_change_callback` to a callable that will be invoked whenever settings change (either via file change or remote update):
+<!-- check: defaults ovos_workshop/skills/ovos.py ovos_workshop/skills/converse.py ovos_workshop/skills/game_skill.py -->
+| Key | Default | Effect |
+|---|---|---|
+| `ask_yesno_plugin` | `'ovos-yes-no-plugin'` | Plugin of `ask_yesno` |
+| `ask_selection_plugin` | `'ovos-option-matcher-fuzzy-plugin'` | Plugin of `ask_selection` |
+| `monitor_own_settings` | `False` | Watch the settings file in the skill |
+| `strict_intents` | `False` | No fuzzy match of converse intents |
+| `min_intent_conf` | `0.5` | Lowest score of a converse intent |
+| `auto_save` | `False` | A game saves on each move and on stop |
+| `pause_dialog` | `False` | A game speaks on pause and resume |
 
-```python
-def initialize(self):
-    self.settings_change_callback = self.on_settings_changed
+The library also writes `__mycroft_skill_firstrun`, which marks the first run.
 
-def on_settings_changed(self):
-    self.log.info("Settings updated!")
-    self._apply_new_volume(self.settings.get("volume", 50))
-```
+## Private settings
 
-## File Watching
-
-Settings changes can arrive two ways:
-
-1. **Bus event** (`ovos.skills.settings_changed`): emitted by `ovos-core`'s file watcher. This is the primary mechanism in a standard setup.
-2. **Local file watcher**: the skill can also watch its own `settings.json` directly. Enabled by setting `monitor_own_settings: true` in the skill's own settings. Useful in isolated setups (e.g. containers) where the skill and core don't share a filesystem.
-
-## Remote Settings
-
-Skills can receive remote settings updates via `mycroft.skills.settings.changed`. Only settings for this skill (keyed by `skill_id`) are applied. After applying remote settings the file watcher is started if not already running.
-
-## Private Settings
-
-Skills also have access to `self.private_settings` (`PrivateSettings`), a separate storage for data that should not be shared or synced. Backed by a JSON file outside the standard settings path.
+`self.private_settings` is a second JSON store with the skill id as its name.
+`settings2meta` in `ovos_workshop.settings` builds a `skillMetadata` structure
+from a dictionary. It makes a field for each `bool`, `str` and `int` value
+whose key does not start with `_`.
 
 ---
-[← resource-files](resource-files.md) · [Home](index.md) · [intent-layers →](intent-layers.md)
+[← Prev](resource-files.md) · [Home](index.md) · [Next →](filesystem.md)

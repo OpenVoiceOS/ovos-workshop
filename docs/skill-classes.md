@@ -1,326 +1,151 @@
-# Skill Classes
+# Skill classes
 
-All skill base classes are available from their individual modules. The table below shows the full class hierarchy.
+<!-- agent-hint
+covers: each base class, when to use it, its limits
+source: ovos_workshop/skills, ovos_workshop/app.py
+generated: no
+verify: python3 docs/check_examples.py
+see: ovos-skill.md, game-skill.md
+-->
 
-See the manual's [Skill Classes](https://openvoiceos.github.io/beta-technical-manual/skill-classes/) page for a
-higher-level tour with maturity badges and deprecation notes. This page adds source-line citations for each class.
+This page helps you to choose the base class of a skill. `OVOSSkill` is the
+parent of every other class on this page.
 
-```
-OVOSSkill                             ovos_workshop/skills/ovos.py
-├── ConversationalSkill               ovos_workshop/skills/converse.py
-│   └── ActiveSkill                   ovos_workshop/skills/active.py
-├── FallbackSkill                     ovos_workshop/skills/fallback.py
-├── IdleDisplaySkill                  ovos_workshop/skills/idle_display_skill.py
-├── OVOSCommonPlaybackSkill           ovos_workshop/skills/common_play.py
-│   └── OVOSGameSkill                 ovos_workshop/skills/game_skill.py
-│       └── ConversationalGameSkill   ovos_workshop/skills/game_skill.py
-├── UniversalSkill                    ovos_workshop/skills/auto_translatable.py
-│   └── UniversalFallback             ovos_workshop/skills/auto_translatable.py
-└── OVOSAbstractApplication           ovos_workshop/app.py
-```
-
-There is no dedicated `CommonQuerySkill` base class in this codebase (`common_query_skill.py` does not exist).
-Decorate a method on a regular `OVOSSkill` with `@common_query()` instead, see below.
-
----
+<!-- check: classes -->
+| Class | Module | Bases |
+|---|---|---|
+| `OVOSSkill` | `ovos_workshop.skills.ovos` | none |
+| `ConversationalSkill` | `ovos_workshop.skills.converse` | `OVOSSkill` |
+| `ActiveSkill` | `ovos_workshop.skills.active` | `ConversationalSkill` |
+| `PassiveSkill` | `ovos_workshop.skills.passive` | `ActiveSkill` |
+| `FallbackSkill` | `ovos_workshop.skills.fallback` | `OVOSSkill` |
+| `OVOSCommonPlaybackSkill` | `ovos_workshop.skills.common_play` | `OVOSSkill` |
+| `OVOSGameSkill` | `ovos_workshop.skills.game_skill` | `OVOSCommonPlaybackSkill` |
+| `ConversationalGameSkill` | `ovos_workshop.skills.game_skill` | `OVOSGameSkill`, `ConversationalSkill` |
+| `UniversalSkill` | `ovos_workshop.skills.auto_translatable` | `OVOSSkill` |
+| `UniversalFallback` | `ovos_workshop.skills.auto_translatable` | `UniversalSkill`, `FallbackSkill` |
+| `IdleDisplaySkill` | `ovos_workshop.skills.idle_display_skill` | `OVOSSkill` |
+| `OVOSAbstractApplication` | `ovos_workshop.app` | `OVOSSkill` |
 
 ## OVOSSkill
 
-**Module:** `ovos_workshop.skills.ovos`
-
-The universal base class. Every skill and application ultimately inherits from `OVOSSkill`. Handles intent registration, resource files, settings, GUI interface, MessageBus events, and the full skill lifecycle (`initialize`, `default_shutdown`).
-
-```python
-from ovos_workshop.skills.ovos import OVOSSkill
-```
-
-See [ovos-skill.md](ovos-skill.md) for full detail.
-
----
+Use `OVOSSkill` for a skill that answers intents. See [OVOSSkill](ovos-skill.md).
 
 ## ConversationalSkill
 
-**Module:** `ovos_workshop.skills.converse`
+Use `ConversationalSkill` when the skill must read the next utterances before
+the intent engines read them. Implement two methods:
 
-Extends `OVOSSkill` with explicit converse support: `activate()`, `deactivate()`, and `@conversational_intent` decorated handlers. The skill registers itself in the active-skills list after handling an intent.
+- `can_converse(message)` returns `True` when the skill takes the utterance.
+  The utterances are in `message.data["utterances"]`.
+- `converse(message)` handles the utterance. It can also take `utterances` and
+  `lang` as parameters.
+
+The converse pipeline of `ovos-core` asks only the skills that are in the
+converse list of the session. It asks `can_converse` first. It calls `converse`
+on one skill that answered `True`.
+
+`activate(duration_minutes=None)` asks the intent service to add the skill to
+that list. `deactivate()` asks it to remove the skill. `ovos-core` removes a
+skill after `skills.converse.timeout` seconds without a new activation. The
+default is 300 seconds. `ovos-core` does not read `duration_minutes`.
+
+`handle_activate(message)` and `handle_deactivate(message)` are empty hooks.
+`handle_deactivate` runs after a successful deactivate request. A converse
+timeout does not call it.
+
+`register_converse_intent(intent_file, handler)` and the
+`conversational_intent` decorator add `.intent` files. The skill matches them
+in a converse request, before it calls `converse`. Thus `can_converse` must
+return `True` for them to match. The skill settings `strict_intents` and
+`min_intent_conf` control that match:
+
+<!-- check: defaults ovos_workshop/skills/converse.py -->
+| Setting | Default |
+|---|---|
+| `strict_intents` | `False` |
+| `min_intent_conf` | `0.5` |
 
 ```python
 from ovos_workshop.skills.converse import ConversationalSkill
 
-class MySkill(ConversationalSkill):
+
+class EchoSkill(ConversationalSkill):
     def can_converse(self, message):
-        # the decision is here: True means this skill handles the utterance fully
-        return "help" in message.data["utterances"][0]
+        return any(u.startswith("echo") for u in message.data["utterances"])
 
     def converse(self, message):
-        self.speak("Here to help!")
+        self.speak(message.data["utterances"][0])
         return True
 ```
 
-ovos-core stops the pipeline when `can_converse` answers `True`. It does not read the return value of `converse()`.
+## ActiveSkill and PassiveSkill
 
-Additional bus events registered:
-- `{skill_id}.converse.ping`: capability advertisement
-- `{skill_id}.converse.request`: converse request from pipeline
-- `{skill_id}.activate` / `{skill_id}.deactivate`
-- `intent.service.skills.deactivated` / `intent.service.skills.activated`
+`ActiveSkill` calls `activate()` one time, when the skill connects to the bus.
+It does not activate itself again. `ovos-core` removes it from the converse
+list after the converse timeout, as it removes any other skill. Its
+`handle_skill_deactivated` method has no bus subscription. To stay in the list,
+the skill must call `activate()` again before the timeout.
 
----
-
-## ActiveSkill
-
-**Module:** `ovos_workshop.skills.active`
-
-Extends `ConversationalSkill`. Always present in the converse active-skills list: the skill never deactivates unless explicitly told to. Useful for always-on assistants or global command handlers.
-
-```python
-from ovos_workshop.skills.active import ActiveSkill
-
-class AlwaysListeningSkill(ActiveSkill):
-    def can_converse(self, message):
-        return True  # claim every utterance
-
-    def converse(self, message):
-        utterance = message.data["utterances"][0]
-        # handle every utterance fully: no other skill sees it
-        return True
-```
-
----
+`PassiveSkill` is deprecated and a later major release removes it. It has no
+`can_converse`, so the converse pipeline does not call its `converse`.
 
 ## FallbackSkill
 
-**Module:** `ovos_workshop.skills.fallback`
+A fallback skill gets an utterance that no earlier pipeline stage matched. You
+must implement `can_answer(message)`. The class does not construct without it.
+Register one handler with the `fallback_handler` decorator or with
+`register_fallback(handler, priority)`. The handler takes the message and
+returns `True` when it answered.
 
-Handles utterances that matched no intent. Must implement `can_answer()` and provide one `@fallback_handler`.
+A lower number runs first. `ovos-core` puts the priorities in three stages:
 
-```python
-from ovos_workshop.skills.fallback import FallbackSkill
-from ovos_workshop.decorators import fallback_handler
-
-class MyFallback(FallbackSkill):
-    def can_answer(self, utterances, lang) -> bool:
-        return True   # always willing to try
-
-    @fallback_handler(priority=50)
-    def handle_fallback(self, message):
-        self.speak("I don't know, but I tried.")
-        return True   # consumed
-```
-
-A skill has one fallback handler. When a skill registers a second one, the skill logs an error, keeps the
-first and loads as usual. With two `@fallback_handler` methods, the one with the lowest priority value stays.
-
-The skill answers each request with `ovos.skills.fallback.<skill_id>.response`. Its data holds `result` (the
-status that the handler returned) and `fallback_handler` (the handler's name). When the handler raised, the
-data also holds `error`, the `repr` of the exception. A handler that returns
-`False` or `None` without raising adds no `error` key.
-
-Priority determines stage:
-
-| Range | Stage |
+| Priority | Stage |
 |---|---|
-| 0–4 | `fallback_high` |
-| 5–89 | `fallback_medium` |
-| 90–100 | `fallback_low` |
+| 1 to 5 | high |
+| 6 to 90 | medium |
+| 91 to 101 | low |
 
-Priority can be overridden in config:
-```json
-{"skills": {"fallbacks": {"fallback_priorities": {"my-skill-id": 10}}}}
-```
-
----
-
-## CommonQuery (`@common_query`)
-
-Participates in the `question:query` / `common_qa` pipeline. There is no `CommonQuerySkill` base class in this
-codebase — decorate a method on a regular `OVOSSkill` with `@common_query()`. The skill attempts to answer a
-natural language question and returns a confidence score. The pipeline collects responses from all skills and
-speaks the highest-confidence answer via `question:action`.
+The pipeline does not select a skill with priority 0. To override a priority,
+set `skills.fallbacks.fallback_priorities.<skill_id>` in `mycroft.conf`.
 
 ```python
-from ovos_workshop.skills.ovos import OVOSSkill
-from ovos_workshop.decorators import common_query
-
-class MyQuerySkill(OVOSSkill):
-    @common_query()
-    def handle_query(self, phrase, lang):
-        if "capital of france" in phrase.lower():
-            return "Paris", 0.9   # (answer, confidence)
-        return None, 0
-```
-
----
-
-## OVOSCommonPlaybackSkill
-
-**Module:** `ovos_workshop.skills.common_play`
-
-Integrates with OCP (OpenVoiceOS Common Play) for media playback. Uses `@ocp_search`, `@ocp_play`, and related decorators to respond to play requests and appear in the OCP media browser.
-
-```python
-from ovos_workshop.skills.common_play import OVOSCommonPlaybackSkill
-from ovos_workshop.decorators.ocp import ocp_search
-from ovos_utils.ocp import MediaType, PlaybackType, MediaEntry
-
-class MyMusicSkill(OVOSCommonPlaybackSkill):
-    @ocp_search()
-    def search_music(self, phrase, media_type):
-        if media_type == MediaType.MUSIC:
-            yield MediaEntry(
-                title="My Song",
-                uri="https://example.com/song.mp3",
-                playback=PlaybackType.AUDIO,
-                media_type=MediaType.MUSIC,
-                match_confidence=80,
-            )
-```
-
----
-
-## OVOSGameSkill
-
-**Module:** `ovos_workshop.skills.game_skill`
-**Source:** `ovos_workshop/skills/game_skill.py:14`
-
-Extends `OVOSCommonPlaybackSkill`. Structured base for OCP-integrated voice games. The game is discoverable through OCP and appears in the media browser. Subclasses must implement all six abstract methods: `on_play_game`, `on_pause_game`, `on_resume_game`, `on_stop_game`, `on_save_game`, `on_load_game`.
-
-```python
-from ovos_workshop.skills.game_skill import OVOSGameSkill
-
-class TriviaGameSkill(OVOSGameSkill):
-    def __init__(self, *args, **kwargs):
-        super().__init__(skill_voc_filename="trivia_game", *args, **kwargs)
-
-    def on_play_game(self):
-        self.speak("Starting trivia!")
-
-    def on_pause_game(self):
-        self._paused.set()
-
-    def on_resume_game(self):
-        self._paused.clear()
-
-    def on_stop_game(self):
-        self.speak("Game over.")
-
-    def on_save_game(self):
-        self.speak("Save is not supported.")
-
-    def on_load_game(self):
-        self.speak("Load is not supported.")
-```
-
-See [game-skill.md](game-skill.md) for full documentation.
-
----
-
-## ConversationalGameSkill
-
-**Module:** `ovos_workshop.skills.game_skill`
-**Source:** `ovos_workshop/skills/game_skill.py:151`
-
-Extends `OVOSGameSkill`. Adds a **converse loop**: every utterance that does not match a registered intent is piped to `on_game_command()` while the game is playing. Also adds auto-save support, default pause/resume dialogs, and `on_abandon_game()`.
-
-Remaining abstract methods: `on_play_game`, `on_stop_game`, `on_game_command`.
-
-```python
-from ovos_workshop.skills.game_skill import ConversationalGameSkill
-
-class AdventureSkill(ConversationalGameSkill):
-    def __init__(self, *args, **kwargs):
-        super().__init__(skill_voc_filename="adventure_game", *args, **kwargs)
-
-    def on_play_game(self):
-        self.speak("You enter a dark room. What do you do?")
-
-    def on_stop_game(self):
-        self.speak("Adventure ends.")
-
-    def on_game_command(self, utterance: str, lang: str):
-        if "north" in utterance:
-            self.speak("You walk north.")
-        else:
-            self.speak("I don't understand that command.")
-```
-
-See [game-skill.md](game-skill.md) for full documentation including auto-save and converse loop behaviour.
-
----
-
-## UniversalSkill
-
-**Module:** `ovos_workshop.skills.auto_translatable`
-**Source:** `ovos_workshop/skills/auto_translatable.py:14`
-
-Extends `OVOSSkill`. Automatically translates incoming utterances to `self.internal_language` before the intent handler runs, and translates `self.speak()` output back to the user's language. Requires a translator plugin to be configured.
-
-```python
-from ovos_workshop.skills.auto_translatable import UniversalSkill
-from ovos_workshop.decorators import intent_handler
-
-class MySkill(UniversalSkill):
-    def __init__(self, *args, **kwargs):
-        # All handlers receive utterances in English regardless of user's language.
-        super().__init__(internal_language="en-US", *args, **kwargs)
-
-    @intent_handler("ask_weather.intent")
-    def handle_weather(self, message):
-        # Utterance is already in en-US here.
-        self.speak("The weather is sunny.")  # auto-translated back to user's lang
-```
-
-See [auto-translatable.md](auto-translatable.md) for full documentation.
-
----
-
-## UniversalFallback
-
-**Module:** `ovos_workshop.skills.auto_translatable`
-**Source:** `ovos_workshop/skills/auto_translatable.py:314`
-
-Combines `UniversalSkill` and `FallbackSkill`. Fallback handlers receive utterances in `self.internal_language`. `self.speak()` translates output back to the user's language.
-
-```python
-from ovos_workshop.skills.auto_translatable import UniversalFallback
 from ovos_workshop.decorators import fallback_handler
+from ovos_workshop.skills.fallback import FallbackSkill
 
-class MyUniversalFallback(UniversalFallback):
-    def __init__(self, *args, **kwargs):
-        super().__init__(internal_language="en-US", *args, **kwargs)
 
-    @fallback_handler(priority=75)
-    def handle_unknown(self, message) -> bool:
-        utterance = message.data["utterances"][0]
-        self.speak(f"I heard: {utterance}")
+class LastResortSkill(FallbackSkill):
+    def can_answer(self, message):
+        return True
+
+    @fallback_handler(priority=95)
+    def handle_fallback(self, message):
+        self.speak("I cannot help with that.")
         return True
 ```
 
-See [auto-translatable.md](auto-translatable.md) for full documentation.
+## OVOSCommonPlaybackSkill
 
----
+This class connects a skill to OVOS Common Playback (OCP). It is the base of
+the game classes. A search handler has the `ocp_search` decorator and returns
+media results. The `ocp_play`, `ocp_pause` and `ocp_resume` decorators mark the
+player controls. For a new media catalog, write a media provider plugin in the
+`opm.media.provider` group of `ovos-plugin-manager`.
+
+The class takes `supported_media`, `skill_icon` and `skill_voc_filename` in its
+constructor. `register_ocp_keyword(media_type, label, samples, langs=None)`
+adds keywords that the OCP pipeline reads.
+
+## IdleDisplaySkill
+
+This class is for a home screen. Implement `handle_idle()`. The skill
+registers itself with the home screen manager and calls `handle_idle()` when
+the manager selects it.
 
 ## OVOSAbstractApplication
 
-**Module:** `ovos_workshop.app`
-**Source:** `ovos_workshop/app.py:12`
-
-Like `OVOSSkill` but designed to run **without** an intent service. Suitable for standalone GUI apps, HiveMind-attached services, or any program that needs TTS/MessageBus/settings but does not register intents with `ovos-core`. Creates its own bus connection if none is provided. Settings stored under `apps/<id>/` instead of `skills/<id>/`.
-
-```python
-from ovos_workshop.app import OVOSAbstractApplication
-
-class MyApp(OVOSAbstractApplication):
-    def __init__(self, **kwargs):
-        super().__init__(skill_id="my-app.author", **kwargs)
-
-    def initialize(self):
-        self.speak("App is ready.")
-
-app = MyApp()  # Creates its own bus connection automatically.
-```
-
-See [app.md](app.md) for full documentation.
+Use it for a program that needs the skill methods and that you start yourself.
+See [Applications](app.md).
 
 ---
-[Home](index.md) · [ovos-skill →](ovos-skill.md)
+[← Prev](index.md) · [Home](index.md) · [Next →](ovos-skill.md)
