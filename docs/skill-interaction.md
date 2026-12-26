@@ -86,9 +86,10 @@ question.
 | `voc_match_span(utt, voc_filename, lang=None, exact=False, ensure_ascii=True)` | A list of `(entry, start, end)` |
 | `remove_voc(utt, voc_filename, lang=None)` | The text without the words |
 
-These methods read the `.voc` file of the skill first, then the file of the
-package. `voc_match` matches whole words. Japanese, Chinese and Thai text has
-no spaces between words, and the match fails there
+These methods read one `.voc` file: the file of the user folder, else the file
+of the skill, else the file of the package. `voc_match` matches whole words.
+Japanese, Chinese and Thai text has no spaces between words, and the match
+fails there
 ([issue 849](https://github.com/OpenVoiceOS/ovos-workshop/issues/849)).
 
 ## Typed slots

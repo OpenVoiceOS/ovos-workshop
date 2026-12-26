@@ -111,7 +111,9 @@ dialog. Set `speak_errors=False` to prevent that.
 The `intent_handler` decorator is the usual way to register an intent.
 `register_intent` and `register_intent_file` do the same work at run time. The
 other `register_` methods add words, slot values and regular expressions.
-`disable_intent` and `enable_intent` turn an intent off and on.
+`disable_intent` turns an intent off and `enable_intent` registers it again.
+`enable_intent` keeps `required_slots`, but it drops the `voc_blacklist`,
+`requires_context` and `excludes_context` of the intent.
 `skill_will_match` says if an intent of this skill matches a sentence.
 
 <!-- check: signatures ovos_workshop/skills/ovos.py OVOSSkill -->
