@@ -2,11 +2,11 @@ import abc
 from inspect import signature
 from typing import Optional
 
-from langcodes import closest_match
 from ovos_bus_client.message import Message
 from ovos_bus_client.message import dig_for_message
+from ovos_bus_client.session import SessionManager
 from ovos_config.config import Configuration
-from ovos_utils.lang import standardize_lang_tag
+from ovos_spec_tools import closest_lang, standardize_lang
 from ovos_utils.log import LOG
 from ovos_utils.skills import get_non_properties
 from padacioso import IntentContainer
@@ -18,8 +18,9 @@ from ovos_workshop.skills.ovos import OVOSSkill
 
 class ConversationalSkill(OVOSSkill):
     def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
         self.converse_matchers = {}
+        self._converse_handler = None
+        super().__init__(*args, **kwargs)
 
     def activate(self, duration_minutes=None):
         """
@@ -31,7 +32,7 @@ class ConversationalSkill(OVOSSkill):
          (-1 for infinite)
         """
         if duration_minutes is None:
-            duration_minutes = Configuration().get("converse", {}).get("timeout", 300) / 60  # convert to minutes
+            duration_minutes = Configuration().get("skills", {}).get("converse", {}).get("timeout", 300) / 60  # convert to minutes
 
         msg = dig_for_message() or Message("")
         if "skill_id" not in msg.context:
@@ -55,6 +56,10 @@ class ConversationalSkill(OVOSSkill):
 
     def _register_system_event_handlers(self):
         super()._register_system_event_handlers()
+        # OVOS-CONVERSE-1 §6.2 broadcast poll: one static topic for every
+        # candidate, membership decided by session.converse_handlers
+        self.add_event("ovos.converse.ping", self._handle_converse_broadcast_ack, speak_errors=False)
+        # V0 compat: pre-broadcast cores still address each candidate by topic
         self.add_event(f"{self.skill_id}.converse.ping", self._handle_converse_ack, speak_errors=False)
         self.add_event(f"{self.skill_id}.converse.request", self._handle_converse_request, speak_errors=False)
         self.add_event(f"{self.skill_id}.activate", self.handle_activate, speak_errors=False)
@@ -64,20 +69,28 @@ class ConversationalSkill(OVOSSkill):
 
     def _register_decorated(self):
         """
-        Register all intent handlers that are decorated with an intent.
-
-        Looks for all functions that have been marked by a decorator
-        and read the intent data from them.  The intent handlers aren't the
-        only decorators used.  Skip properties as calling getattr on them
-        executes the code which may have unintended side effects
+        Register the methods decorated with `conversational_intent`.
+        Properties are skipped: getattr on a property runs its code.
         """
         super()._register_decorated()
         for attr_name in get_non_properties(self):
             method = getattr(self, attr_name)
+            if hasattr(method, 'converse'):
+                self._register_converse_handler(method)
+            for intent_file in getattr(method, 'converse_intents', []):
+                self.register_converse_intent(intent_file, method)
 
-            if hasattr(method, 'converse_intents'):
-                for intent_file in getattr(method, 'converse_intents'):
-                    self.register_converse_intent(intent_file, method)
+    def _register_converse_handler(self, method):
+        """Make a `converse_handler` method this skill's `converse`."""
+        if method == self._converse_handler:
+            return
+        if self._converse_handler:
+            self.log.error(f"{self.skill_id} has the converse handler "
+                           f"'{self._converse_handler.__name__}'; ignoring "
+                           f"'{method.__name__}': a skill has one converse handler")
+            return
+        self._converse_handler = method
+        self.converse = method
 
     def register_converse_intent(self, intent_file, handler):
         """ converse padacioso intents """
@@ -85,7 +98,8 @@ class ConversationalSkill(OVOSSkill):
         fuzzy = not self.settings.get("strict_intents", False)
 
         for lang in self.native_langs:
-            self.converse_matchers[lang] = IntentContainer(fuzz=fuzzy)
+            if lang not in self.converse_matchers:
+                self.converse_matchers[lang] = IntentContainer(fuzz=fuzzy)
 
             resources = self.load_lang(self.res_dir, lang)
             resource_file = ResourceFile(resources.types.intent, intent_file)
@@ -104,14 +118,8 @@ class ConversationalSkill(OVOSSkill):
 
     def _get_closest_lang(self, lang: str) -> Optional[str]:
         if self.converse_matchers:
-            lang = standardize_lang_tag(lang)
-            closest, score = closest_match(lang, list(self.converse_matchers.keys()))
-            # https://langcodes-hickford.readthedocs.io/en/sphinx/index.html#distance-values
-            # 0 -> These codes represent the same language, possibly after filling in values and normalizing.
-            # 1- 3 -> These codes indicate a minor regional difference.
-            # 4 - 10 -> These codes indicate a significant but unproblematic regional difference.
-            if score < 10:
-                return closest
+            lang = standardize_lang(lang)
+            return closest_lang(lang, list(self.converse_matchers.keys()))
         return None
 
     def _handle_converse_ack(self, message: Message):
@@ -120,10 +128,38 @@ class ConversationalSkill(OVOSSkill):
         must implement self.can_converse
         @param message: `{self.skill_id}.converse.ping` Message
         """
+        try:
+            can_handle = self.can_converse(message)
+        except NotImplementedError:  # the skill does not take part in converse
+            can_handle = False
         self.bus.emit(message.reply(
             "skill.converse.pong",
             data={"skill_id": self.skill_id,
-                  "can_handle": self.can_converse(message)},
+                  "can_handle": can_handle},
+            context={"skill_id": self.skill_id}))
+
+    def _handle_converse_broadcast_ack(self, message: Message):
+        """
+        Answer the OVOS-CONVERSE-1 §4.2 broadcast poll.
+
+        The ping names no candidate. Per §9.3 this skill answers only when
+        its skill_id is in `session.converse_handlers`, which is distinct
+        from `session.active_handlers` (§2.1).
+        @param message: `ovos.converse.ping` Message
+        """
+        session = SessionManager.get(message)
+        if not any(h.get("skill_id") == self.skill_id
+                   for h in session.converse_handlers):
+            return  # not a candidate this round
+
+        try:
+            result = self.can_converse(message)
+        except NotImplementedError:  # the skill does not take part in converse
+            result = False
+        self.bus.emit(message.reply(
+            "ovos.converse.pong",
+            data={"skill_id": self.skill_id,
+                  "result": result},
             context={"skill_id": self.skill_id}))
 
     def _handle_skill_activated(self, message: Message):
@@ -159,24 +195,10 @@ class ConversationalSkill(OVOSSkill):
         with `converse`.
         @param message: `{self.skill_id}.converse.request` Message
         """
-        # NOTE: there was a routing bug before ovos-core 2.0.3 that ovos-workshop depended on
-        is_latest = True
-        try:
-            from ovos_core.version import OVOS_VERSION_TUPLE
-            if OVOS_VERSION_TUPLE < (2, 0, 3):
-                is_latest = False
-        except ImportError:
-            # Assume latest when ovos-core isn't available (eg. standalone skills)
-            pass
-
-        if is_latest:
-            # swap source/destination in context (ensure skill emitted messages have correct routing)
-            message = message.reply(message.msg_type, message.data)
-            response_message = message.forward('skill.converse.response',
-                                        {"skill_id": self.skill_id, "result": False})
-        else:
-            response_message = message.reply('skill.converse.response',
-                                        {"skill_id": self.skill_id, "result": False})
+        # swap source/destination in context (ensure skill emitted messages have correct routing)
+        message = message.reply(message.msg_type, message.data)
+        response_message = message.forward('skill.converse.response',
+                                    {"skill_id": self.skill_id, "result": False})
 
         # check if a conversational intent triggered
         # these are skill specific intents that may trigger instead of converse
@@ -188,7 +210,7 @@ class ConversationalSkill(OVOSSkill):
                 params = signature(self.converse).parameters
                 kwargs = {"message": message,
                           "utterances": message.data['utterances'],
-                          "lang": standardize_lang_tag(message.data['lang'])}
+                          "lang": standardize_lang(message.data['lang'])}
                 kwargs = {k: v for k, v in kwargs.items() if k in params}
 
                 response_message.data["result"] = self.converse(**kwargs)
@@ -199,10 +221,8 @@ class ConversationalSkill(OVOSSkill):
                 response_message.data["error"] =  repr(e)
 
         self.bus.emit(response_message)
-        if is_latest:
-            self.bus.emit(message.forward("ovos.utterance.handled"))
-        else:
-            self.bus.emit(message.reply("ovos.utterance.handled"))
+        # PIPELINE-1 §9.5: the core emits `ovos.utterance.handled` for a
+        # converse match itself; the skill must not also emit it.
 
     def _handle_converse_intents(self, message):
         """ called before converse method
@@ -232,34 +252,19 @@ class ConversationalSkill(OVOSSkill):
     @abc.abstractmethod
     def can_converse(self, message: Message) -> bool:
         """
-        Determine if the skill can handle the given utterance during the converse phase.
+        Override to say whether this skill can handle the utterance during
+        the converse phase.
 
-        Override this method to implement custom logic for assessing whether the skill
-        is capable of answering the user's query based on the utterance and session context.
-
-        Notes:
-            - Utterance transcriptions are available via `message.data["utterances"]`.
-            - The session (e.g., to access language) can be retrieved using:
-              `session = SessionManager.get(message)`.
-
-        Args:
-            message (Message): The message containing user utterances and metadata.
-
-        Returns:
-            bool: True if the skill can handle the query during converse; False otherwise.
+        The transcriptions are in `message.data["utterances"]`, and
+        `SessionManager.get(message)` gives the session (for the language).
         """
         raise NotImplementedError
 
     @abc.abstractmethod
     def converse(self, message: Message):
         """
-        Handle the user's utterance if this skill is active.
-
-        This method is called only if `can_converse` returned True and the skill was chosen
-        to handle the user's input during a conversation.
-
-        Args:
-            message (Message): The message containing the user utterances to process.
+        Handle the user's utterance. Called only after `can_converse`
+        returned True and this skill was chosen.
         """
         raise NotImplementedError
 

@@ -1,8 +1,18 @@
+import sys
+from types import ModuleType
 
-def fallback_handler(priority=50):
-    def real_decorator(func):
-        if not hasattr(func, 'fallback_priority'):
-            func.fallback_priority = priority
-        return func
+from ovos_workshop.decorators import fallback_handler
+if isinstance(fallback_handler, ModuleType):  # reload: the package name is this module
+    fallback_handler = fallback_handler.__wrapped__
 
-    return real_decorator
+
+class _CallableModule(ModuleType):
+    """Importing this submodule rebinds `ovos_workshop.decorators.fallback_handler`
+    to the module. Calling the module keeps that name usable as the decorator."""
+
+    def __call__(self, *args, **kwargs):
+        return self.__wrapped__(*args, **kwargs)
+
+
+sys.modules[__name__].__wrapped__ = fallback_handler
+sys.modules[__name__].__class__ = _CallableModule

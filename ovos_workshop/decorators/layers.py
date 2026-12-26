@@ -1,4 +1,21 @@
-import inspect
+"""Intent layers gated by intent context.
+
+An "intent layer" is a named group of intents that should only be matchable
+while the layer is active. Instead of mutating the global enabled/disabled
+intent set (detaching/re-attaching intents from the intent service), each layer
+is mapped to a synthetic **intent context** token. Every intent belonging to a
+layer additionally *requires* that context token, so adapt only validates it
+while the context is set on the session.
+
+- activating a layer  -> `skill.set_context(<layer token>)`
+- deactivating a layer -> `skill.remove_context(<layer token>)`
+
+The intents themselves stay registered for the lifetime of the skill; what
+changes is whether their required context is present. This keeps the intent
+service stable (no detach/attach churn) and makes layer gating per-session,
+matching how the rest of OVOS contextual intents behave.
+"""
+import sys
 from functools import wraps
 from typing import Optional, List
 
@@ -6,43 +23,60 @@ from ovos_bus_client import MessageBusClient
 from ovos_utils.log import LOG
 
 
+def layer_context_token(layer_name: str) -> str:
+    """The intent-context keyword that gates a layer.
+
+    It has no skill_id prefix: `set_context` and the adapt intent munging
+    both add the alphanumeric skill_id.
+    @param layer_name: bare layer name (without skill_id prefix)
+    """
+    return f"layer_{layer_name}"
+
+
 def dig_for_skill(max_records: int = 10) -> Optional[object]:
     """
     Dig through the call stack to locate a Skill object
-    @param max_records: maximum number of records in the stack to check
+    @param max_records: maximum number of caller frames to check
     @return: Skill or AbstractApplication instance if found
     """
 
     from ovos_workshop.skills.ovos import OVOSSkill
 
-    stack = inspect.stack()[1:]  # First frame will be this function call
-    stack = stack if len(stack) <= max_records else stack[:max_records]
-    for record in stack:
-        args = inspect.getargvalues(record.frame)
-        if args.locals.get("self"):
-            obj = args.locals["self"]
+    frame = sys._getframe(1)
+    for _ in range(max_records):
+        if frame is None:
+            break
+        local_vars = frame.f_locals
+        if local_vars.get("self"):
+            obj = local_vars["self"]
             if isinstance(obj, OVOSSkill):
                 return obj
-        elif args.locals.get("args"):
-            for obj in args.locals["args"]:
+        elif local_vars.get("args"):
+            for obj in local_vars["args"]:
                 if isinstance(obj, OVOSSkill):
                     return obj
+        frame = frame.f_back
     return None
+
+
+def _bound_layers(skill: object) -> "IntentLayers":
+    skill.intent_layers = skill.intent_layers or IntentLayers().bind(skill)
+    return skill.intent_layers
 
 
 def enables_layer(layer_name: str):
     """
-    Decorator to enable an intent layer when a method is called
-    @param layer_name: name of intent layer to enable
+    Decorator to activate an intent layer (set its context) after the
+    decorated method runs.
+    @param layer_name: name of intent layer to activate
     """
     def layer_handler(func):
         @wraps(func)
         def call_function(*args, **kwargs):
             skill = dig_for_skill()
-            skill.intent_layers = skill.intent_layers or \
-                IntentLayers().bind(skill)
+            layers = _bound_layers(skill)
             func(*args, **kwargs)
-            skill.intent_layers.activate_layer(layer_name)
+            layers.activate_layer(layer_name)
 
         return call_function
 
@@ -51,17 +85,17 @@ def enables_layer(layer_name: str):
 
 def disables_layer(layer_name: str):
     """
-    Decorator to disable an intent layer when a method is called
-    @param layer_name: name of intent layer to disable
+    Decorator to deactivate an intent layer (remove its context) after the
+    decorated method runs.
+    @param layer_name: name of intent layer to deactivate
     """
     def layer_handler(func):
         @wraps(func)
         def call_function(*args, **kwargs):
             skill = dig_for_skill()
-            skill.intent_layers = skill.intent_layers or \
-                IntentLayers().bind(skill)
+            layers = _bound_layers(skill)
             func(*args, **kwargs)
-            skill.intent_layers.deactivate_layer(layer_name)
+            layers.deactivate_layer(layer_name)
 
         return call_function
 
@@ -78,10 +112,9 @@ def replaces_layer(layer_name: str, intent_list: Optional[List[str]]):
         @wraps(func)
         def call_function(*args, **kwargs):
             skill = dig_for_skill()
-            skill.intent_layers = skill.intent_layers or \
-                IntentLayers().bind(skill)
+            layers = _bound_layers(skill)
             func(*args, **kwargs)
-            skill.intent_layers.replace_layer(layer_name, intent_list)
+            layers.replace_layer(layer_name, intent_list)
 
         return call_function
 
@@ -90,17 +123,17 @@ def replaces_layer(layer_name: str, intent_list: Optional[List[str]]):
 
 def removes_layer(layer_name: str):
     """
-    Decorator to remove an intent layer when a method is called
+    Decorator to remove an intent layer (forget it and drop its context) after
+    the decorated method runs.
     @param layer_name: name of intent layer to remove
     """
     def layer_handler(func):
         @wraps(func)
         def call_function(*args, **kwargs):
             skill = dig_for_skill()
-            skill.intent_layers = skill.intent_layers or \
-                IntentLayers().bind(skill)
+            layers = _bound_layers(skill)
             func(*args, **kwargs)
-            skill.intent_layers.remove_layer(layer_name)
+            layers.remove_layer(layer_name)
 
         return call_function
 
@@ -109,16 +142,15 @@ def removes_layer(layer_name: str):
 
 def resets_layers():
     """
-    Decorator to reset and disable intent layers
+    Decorator to reset intent layers (deactivate all layer contexts)
     """
     def layer_handler(func):
         @wraps(func)
         def call_function(*args, **kwargs):
             skill = dig_for_skill()
-            skill.intent_layers = skill.intent_layers or \
-                IntentLayers().bind(skill)
+            layers = _bound_layers(skill)
             func(*args, **kwargs)
-            skill.intent_layers.disable()
+            layers.reset()
 
         return call_function
 
@@ -129,23 +161,32 @@ def layer_intent(intent_parser: callable, layer_name: str):
     """
     Decorator for adding a method as an intent handler belonging to an
     intent layer.
+
+    The intent is augmented to *require* the layer's context token, so it can
+    only match while the layer is active. For adapt intents (IntentBuilder /
+    Intent) the requirement is injected directly; for padatious `.intent` files
+    the gating is enforced at registration time via `register_intent_layer`.
+
     @param intent_parser: intent parser method
     @param layer_name: name of intent layer intent is associated with
     """
 
     def real_decorator(func):
-        # Store the intent_parser inside the function
-        # This will be used later to call register_intent
+        nonlocal intent_parser
         if not hasattr(func, 'intents'):
             func.intents = []
         if not hasattr(func, 'intent_layers'):
             func.intent_layers = {}
 
+        token = layer_context_token(layer_name)
+
+        if hasattr(intent_parser, "require"):  # IntentBuilder
+            intent_parser = intent_parser.require(token)
+
         func.intents.append(intent_parser)
         if layer_name not in func.intent_layers:
             func.intent_layers[layer_name] = []
 
-        # get intent_name
         if hasattr(intent_parser, "build"):
             intent = intent_parser.build()
             intent_name = intent.name or func.__name__
@@ -153,7 +194,7 @@ def layer_intent(intent_parser: callable, layer_name: str):
             intent_name = intent_parser.name
         else:
             intent_name = intent_parser
-    
+
         func.intent_layers[layer_name].append(intent_name)
         return func
 
@@ -161,8 +202,16 @@ def layer_intent(intent_parser: callable, layer_name: str):
 
 
 class IntentLayers:
+    """Manage intent layers via intent context.
+
+    Each layer maps to a single context token. Activating a layer sets that
+    context on the intent service; deactivating removes it. The layer's intents
+    require the token (see `layer_intent`), so they only match while active.
+    """
+
     def __init__(self):
         self._skill = None
+        # layer_name (skill-id-prefixed) -> list of intent names (informational)
         self._layers = {}
         self._active_layers = []
 
@@ -187,51 +236,55 @@ class IntentLayers:
     def active_layers(self) -> List[str]:
         return self._active_layers
 
-    def disable(self):
-        LOG.info("Disabling layers")
-        # disable all layers
-        for layer_name, intents in self._layers.items():
-            self.deactivate_layer(layer_name)
+    def _full_name(self, layer_name: str) -> str:
+        if not layer_name.startswith(f"{self.skill_id}:"):
+            layer_name = f"{self.skill_id}:{layer_name}"
+        return layer_name
+
+    @staticmethod
+    def _bare_name(full_name: str) -> str:
+        return full_name.split(":")[-1]
 
     def update_layer(self, layer_name: str,
                      intent_list: Optional[List[str]] = None):
-        if not layer_name.startswith(f"{self.skill_id}:"):
-            layer_name = f"{self.skill_id}:{layer_name}"
+        """Register intents under a (possibly new) layer."""
+        layer_name = self._full_name(layer_name)
         intent_list = intent_list or []
         if layer_name not in self._layers:
             self._layers[layer_name] = []
-        self._layers[layer_name] += intent_list or []
+        self._layers[layer_name] += intent_list
         LOG.info(f"Adding {intent_list} to {layer_name}")
 
     def activate_layer(self, layer_name: str):
-        if not layer_name.startswith(f"{self.skill_id}:"):
-            layer_name = f"{self.skill_id}:{layer_name}"
+        """Activate a layer by setting its intent context."""
+        layer_name = self._full_name(layer_name)
         if layer_name in self._layers:
             LOG.info("activating layer named: " + layer_name)
             if layer_name not in self._active_layers:
                 self._active_layers.append(layer_name)
-            for intent in self._layers[layer_name]:
-                intent_name = intent.split(f"{self.skill_id}:")[-1]
-                self.skill.enable_intent(intent_name)
+            if self.skill:
+                token = layer_context_token(self._bare_name(layer_name))
+                # the word is the token itself so adapt has a value to inject
+                self.skill.set_context(token, token)
         else:
             LOG.debug("no layer named: " + layer_name)
 
     def deactivate_layer(self, layer_name: str):
-        if not layer_name.startswith(f"{self.skill_id}:"):
-            layer_name = f"{self.skill_id}:{layer_name}"
+        """Deactivate a layer by removing its intent context."""
+        layer_name = self._full_name(layer_name)
         if layer_name in self._layers:
             LOG.info("deactivating layer named: " + layer_name)
             if layer_name in self._active_layers:
                 self._active_layers.remove(layer_name)
-            for intent in self._layers[layer_name]:
-                intent_name = intent.split(f"{self.skill_id}:")[-1]
-                self.skill.disable_intent(intent_name)
+            if self.skill:
+                self.skill.remove_context(
+                    layer_context_token(self._bare_name(layer_name)))
         else:
             LOG.debug("no layer named: " + layer_name)
 
     def remove_layer(self, layer_name: str):
-        if not layer_name.startswith(f"{self.skill_id}:"):
-            layer_name = f"{self.skill_id}:{layer_name}"
+        """Forget a layer entirely (deactivating it first)."""
+        layer_name = self._full_name(layer_name)
         if layer_name in self._layers:
             self.deactivate_layer(layer_name)
             LOG.info("removing layer named: " + layer_name)
@@ -241,16 +294,48 @@ class IntentLayers:
 
     def replace_layer(self, layer_name: str,
                       intent_list: Optional[List[str]] = None):
-        if not layer_name.startswith(f"{self.skill_id}:"):
-            layer_name = f"{self.skill_id}:{layer_name}"
+        """Replace the intent names tracked for a layer."""
+        layer_name = self._full_name(layer_name)
         if layer_name in self._layers:
             LOG.info("replacing layer named: " + layer_name)
             self._layers[layer_name] = intent_list or []
         else:
             self.update_layer(layer_name, intent_list)
 
-    def is_active(self, layer_name: str):
-        if not layer_name.startswith(f"{self.skill_id}:"):
-            layer_name = f"{self.skill_id}:{layer_name}"
+    def reset(self):
+        """Deactivate every layer (remove all layer contexts)."""
+        LOG.info("Resetting layers")
+        for layer_name in list(self._active_layers):
+            self.deactivate_layer(layer_name)
+
+    disable = reset
+
+    def is_active(self, layer_name: str, session=None) -> bool:
+        """True if the layer is active.
+
+        Layer gating is per-session: the context of `session`, or of the
+        current message's session, decides. With no session, the skill-level
+        `active_layers` list decides.
+        """
+        layer_name = self._full_name(layer_name)
+        sess = session or self._current_session()
+        if sess is not None:
+            token = layer_context_token(self._bare_name(layer_name))
+            alnum_id = self.skill.alphanumeric_skill_id if self.skill else ""
+            full_token = alnum_id + token
+            return any(c.get("key") == token or
+                       full_token in [d[1] for d in c.get("data", [])]
+                       for c in sess.context.get_context())
         return layer_name in self.active_layers
 
+    def _current_session(self):
+        """Resolve the current message's session, if any."""
+        try:
+            from ovos_bus_client.message import dig_for_message
+            from ovos_bus_client.session import SessionManager
+            msg = dig_for_message()
+            if msg is not None:
+                return SessionManager.get(msg)
+        except Exception:
+            pass
+        return None

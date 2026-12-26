@@ -22,11 +22,8 @@ class OVOSAbstractApplication(OVOSSkill):
             application `root_dir`
         @param gui: GUIInterface to bind (if `None`, one is created)
         """
-        self._dedicated_bus = False
-        if bus:
-            self._dedicated_bus = False
-        else:
-            self._dedicated_bus = True
+        self._dedicated_bus = not bus
+        if not bus:
             bus = get_mycroft_bus()
 
         super().__init__(skill_id=skill_id, bus=bus, gui=gui,
