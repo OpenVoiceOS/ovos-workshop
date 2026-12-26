@@ -59,6 +59,10 @@ class LightSkill(OVOSSkill):
 Write `converse_handler` without parentheses. A skill has one converse handler,
 one fallback handler and one common query handler.
 
+`converse_handler` and `conversational_intent` work only in a
+`ConversationalSkill`. `fallback_handler` works only in a `FallbackSkill`. In
+another class they have no effect.
+
 A `common_query` method takes `(phrase, lang)` and returns `(answer, confidence)`.
 The skill gives the answer only when the confidence is 0.5 or more.
 
@@ -125,6 +129,7 @@ Import these from `ovos_workshop.decorators`. See
 ## Common Playback
 
 Import these from `ovos_workshop.decorators.ocp`. Write them with parentheses.
+They work only in an `OVOSCommonPlaybackSkill`.
 
 <!-- check: signatures ovos_workshop/decorators/ocp.py - -->
 | Decorator |

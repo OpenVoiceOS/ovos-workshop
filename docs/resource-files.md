@@ -71,9 +71,10 @@ of the dialog.
 
 ## Languages
 
-The first rows are the leader languages of OpenVoiceOS. A file in the package
-can be a machine translation that no native speaker checked. Such a file starts
-with a comment line that says so.
+The first rows are the leader languages of OpenVoiceOS. A `.dialog` file in the
+package can be a machine translation that no native speaker checked. Such a file
+starts with a comment line that says so. The `.json` files cannot hold that
+comment, so they do not show if a native speaker checked them.
 
 <!-- check: languages -->
 | Language | Package folder | `cancel.voc` |

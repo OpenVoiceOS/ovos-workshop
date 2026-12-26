@@ -90,7 +90,7 @@ class GuessNumberSkill(ConversationalGameSkill):
         self.speak_dialog("end")
 
     def on_game_command(self, utterance, lang):
-        if str(self.number) in utterance:
+        if str(self.number) in utterance.split():
             self.speak_dialog("correct")
             self.stop_game()
         else:

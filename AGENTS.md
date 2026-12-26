@@ -25,14 +25,15 @@ CI installs the `test` extra and runs both test folders
 
 ```bash
 uv venv
-uv pip install --prerelease=allow -e ".[test]"
-pytest test/unittests
-pytest test/end2end
+uv pip install --python .venv/bin/python --prerelease=allow -e ".[test]"
+.venv/bin/pytest test/unittests
+.venv/bin/pytest test/end2end
 ```
 
-`lint.yml` runs the shared lint workflow. `channel_compat.yml` runs the unit
-tests against the alpha constraints of OpenVoiceOS. `license_tests.yml` checks
-the licenses of the dependencies.
+`lint.yml` runs the shared lint workflow: `ruff check .` and actionlint on the
+workflow files. Only an actionlint finding fails that job. `channel_compat.yml`
+runs the unit tests against the alpha constraints of OpenVoiceOS.
+`license_tests.yml` checks the licenses of the dependencies.
 
 ## Rules that tests and workflows enforce
 

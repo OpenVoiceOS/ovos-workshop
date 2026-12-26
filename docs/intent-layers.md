@@ -70,12 +70,17 @@ The skill needs `enter.intent` and `leave.voc` in its locale folder.
 `activate_layer` and `deactivate_layer` do nothing for a layer that does not
 exist.
 
+The list of intent names is a record only. `update_layer`, `replace_layer` and
+the `replaces_layer` decorator do not change which intents match. Only
+`layer_intent` limits an intent to a layer.
+
 ## Limits
 
 - A layer expires after `context.timeout` minutes, also when the skill still
   needs it
   ([issue 835](https://github.com/OpenVoiceOS/ovos-workshop/issues/835)).
-- `reset()` in one session can leave the layers of another session active
+- All sessions share one list of active layers. After `reset()` in one session,
+  `reset()` in another session can do nothing, and its layers stay active
   ([issue 836](https://github.com/OpenVoiceOS/ovos-workshop/issues/836)).
 - In a session other than `default`, a layer that you turn off outside an
   utterance can stay on

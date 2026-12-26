@@ -59,8 +59,9 @@ If you override `stop` or `stop_session`, you must also override `can_stop`.
 The base `can_stop` raises an error in that case, and the skill then does not
 answer the stop question of the pipeline.
 
-`stop_session` runs first. When it returns `True`, `stop` does not run. A
-`True` result also aborts a `get_response` wait in that session.
+`stop_session` runs first. When it returns `True`, `stop` does not run. A stop
+message to the skill also ends a `get_response` wait in that session, whatever
+the two methods return.
 
 ```python
 from ovos_workshop.skills.ovos import OVOSSkill

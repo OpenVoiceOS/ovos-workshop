@@ -96,11 +96,14 @@ no spaces between words, and the match fails there
 <!-- check: signatures ovos_workshop/skills/ovos.py OVOSSkill -->
 | Method | Returns |
 |---|---|
-| `typed_slot(message, name)` | The typed value of a slot |
+| `typed_slot(message, name)` | The typed value of a slot, or `None` |
 | `typed_slots(message, slot_type)` | The entries of one type, ordered by position |
 
-Both methods read `message.data["typed_slots"]`, which the intent service
-fills.
+Both methods read `message.data["typed_slots"]`. `ovos-core` fills it when a
+typed slots transformer plugin is installed and the `typed_slots_transformers`
+section of the configuration names it. The stable release of `ovos-core` does
+not have this step. Without the map, `typed_slot` returns `None` and
+`typed_slots` returns an empty list.
 
 ---
 [← Prev](decorators.md) · [Home](index.md) · [Next →](resource-files.md)
