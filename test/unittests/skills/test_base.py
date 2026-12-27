@@ -191,6 +191,22 @@ class TestOVOSSkill(unittest.TestCase):
         # TODO
         pass
 
+    def test_settings_file_change_after_empty_settings(self):
+        path = self.skill._settings.path
+
+        def write(content):
+            os.makedirs(dirname(path), exist_ok=True)
+            with open(path, "w") as f:
+                json.dump(content, f)
+            self.skill._handle_settings_file_change(path)
+
+        write({"music": True})
+        self.assertEqual(self.skill.settings, {"music": True})
+        write({})
+        self.assertEqual(self.skill.settings, {})
+        write({"music": False})
+        self.assertEqual(self.skill.settings, {"music": False})
+
     def test_handle_settings_file_change(self):
         settings_file = self.skill.settings.path
 
