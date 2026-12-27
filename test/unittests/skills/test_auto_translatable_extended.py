@@ -15,6 +15,7 @@
 import unittest
 from unittest.mock import MagicMock, patch
 
+from ovos_bus_client import Message
 from ovos_utils.fakebus import FakeBus
 
 
@@ -80,15 +81,43 @@ class TestUniversalSkillExtended(unittest.TestCase):
 class TestUniversalFallbackExtended(unittest.TestCase):
     """Extended tests for UniversalFallback."""
 
-    def test_is_fallback_skill(self) -> None:
+    def setUp(self) -> None:
         from ovos_workshop.skills.auto_translatable import UniversalFallback
-        from ovos_workshop.skills.fallback import FallbackSkill
+
         class _Concrete(UniversalFallback):
             def can_answer(self, message):
                 return False
 
-        skill = _Concrete(bus=FakeBus(), skill_id="test.universal.fallback")
-        self.assertIsInstance(skill, FallbackSkill)
+            def handle_fallback(self, message):
+                self.received = message
+                return True
+
+        self.skill = _Concrete(bus=FakeBus(), skill_id="test.universal.fallback")
+
+    def test_is_fallback_skill(self) -> None:
+        from ovos_workshop.skills.fallback import FallbackSkill
+        self.assertIsInstance(self.skill, FallbackSkill)
+
+    def test_bound_fallback_receives_translated_message(self) -> None:
+        original = Message("fallback", {"utterances": ["hola"]})
+        translated = Message("fallback", {"utterances": ["hello"]})
+        self.skill.register_fallback(self.skill.handle_fallback, 95)
+
+        with patch.object(self.skill, "translate_message", return_value=translated) as translate:
+            self.assertIs(self.skill._fallback_handler(original), True)
+        translate.assert_called_once_with(original)
+        self.assertIs(self.skill.received, translated)
+
+    def test_fallback_function_receives_skill_and_translated_message(self) -> None:
+        def answer(skill, message):
+            self.assertIs(skill, self.skill)
+            self.assertIs(message, translated)
+            return False
+
+        translated = Message("fallback", {"utterances": ["hello"]})
+        self.skill.register_fallback(answer, 95)
+        with patch.object(self.skill, "translate_message", return_value=translated):
+            self.assertIs(self.skill._fallback_handler(Message("fallback")), False)
 
 
 if __name__ == "__main__":
