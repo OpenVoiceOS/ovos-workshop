@@ -1,5 +1,13 @@
 # Changelog
 
+## [9.10.23a2](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.10.23a2) (2026-12-26)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.10.23a1...9.10.23a2)
+
+**Merged pull requests:**
+
+- docs: rewrite the README and add a docs folder [\#852](https://github.com/OpenVoiceOS/ovos-workshop/pull/852) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [9.10.23a1](https://github.com/OpenVoiceOS/ovos-workshop/tree/9.10.23a1) (2026-12-23)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-workshop/compare/9.10.22a1...9.10.23a1)

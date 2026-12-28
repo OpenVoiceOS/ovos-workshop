@@ -1,107 +1,65 @@
 # Permissions
 
-**Module:** `ovos_workshop.permissions`
+<!-- agent-hint
+covers: blocked skills, converse modes, fallback modes
+source: ovos_workshop/permissions.py
+generated: no
+verify: python3 docs/check_examples.py
+see: skill-classes.md
+-->
 
-Permission enums control how the converse and fallback systems select which skills may participate.
+This page describes how a user blocks a skill or limits converse and fallback.
 
-## ConverseMode
+## Blocked skills
 
-Controls which skills are allowed to participate in converse at all.
+`skills.blacklisted_skills` in `mycroft.conf` lists the skill ids that do not
+load. `ovos_workshop.permissions` changes the list.
 
-```python
-from ovos_workshop.permissions import ConverseMode
-```
-
-| Value | Meaning |
+<!-- check: signatures ovos_workshop/permissions.py - -->
+| Function | Effect |
 |---|---|
-| `ACCEPT_ALL` | Any skill may converse (default) |
-| `WHITELIST` | Only explicitly whitelisted skills may converse |
-| `BLACKLIST` | All skills except blacklisted ones may converse |
+| `blacklist_skill(skill, config=None)` | Add the id to the list |
+| `whitelist_skill(skill, config=None)` | Remove the id from the list |
 
-Configure in `mycroft.conf`:
+Each function returns `True` when it changed the list.
 
-```json
-{
-  "skills": {
-    "converse": {
-      "converse_mode": "accept_all",
-      "converse_whitelist": ["skill-id-1"],
-      "converse_blacklist": ["skill-id-2"]
-    }
-  }
-}
-```
+## Converse
 
-## ConverseActivationMode
+`ovos-core` reads these keys under `skills.converse`:
 
-Controls when a skill is allowed to add itself to the active skills list (enabling converse).
+- `converse_mode` limits which skills can converse.
+- `converse_activation` limits which skills can activate themselves.
+- `converse_whitelist` and `converse_blacklist` are the lists for both.
+- `converse_priorities` is for the `priority` activation mode.
 
-```python
-from ovos_workshop.permissions import ConverseActivationMode
-```
+<!-- check: enum ovos_workshop/permissions.py ConverseMode -->
+| `converse_mode` value |
+|---|
+| `accept_all` |
+| `whitelist` |
+| `blacklist` |
 
-| Value | Meaning |
-|---|---|
-| `ACCEPT_ALL` | Any skill may activate itself (default) |
-| `PRIORITY` | Skill may only activate if no higher-priority skill is already active |
-| `WHITELIST` | Only explicitly whitelisted skills may self-activate |
-| `BLACKLIST` | All skills except blacklisted ones may self-activate |
+<!-- check: enum ovos_workshop/permissions.py ConverseActivationMode -->
+| `converse_activation` value |
+|---|
+| `accept_all` |
+| `priority` |
+| `whitelist` |
+| `blacklist` |
 
-Configure in `mycroft.conf`:
+## Fallback
 
-```json
-{
-  "skills": {
-    "converse": {
-      "converse_activation": "accept_all",
-      "converse_activation_whitelist": [],
-      "converse_activation_blacklist": []
-    }
-  }
-}
-```
+`ovos-core` reads `fallback_mode`, `fallback_whitelist` and
+`fallback_blacklist` under `skills.fallbacks`.
 
-## FallbackMode
+<!-- check: enum ovos_workshop/permissions.py FallbackMode -->
+| `fallback_mode` value |
+|---|
+| `accept_all` |
+| `whitelist` |
+| `blacklist` |
 
-Controls which skills may register as fallback handlers.
-
-```python
-from ovos_workshop.permissions import FallbackMode
-```
-
-| Value | Meaning |
-|---|---|
-| `ACCEPT_ALL` | Any `FallbackSkill` may handle utterances (default) |
-| `WHITELIST` | Only explicitly whitelisted fallback skills may respond |
-| `BLACKLIST` | All fallback skills except blacklisted ones may respond |
-
-Configure in `mycroft.conf`:
-
-```json
-{
-  "skills": {
-    "fallbacks": {
-      "fallback_mode": "accept_all",
-      "fallback_whitelist": [],
-      "fallback_blacklist": []
-    }
-  }
-}
-```
-
-## Utility Functions
-
-```python
-from ovos_workshop.permissions import blacklist_skill, whitelist_skill
-
-# Add a skill to the global blacklist in mycroft.conf
-blacklist_skill("my-unwanted-skill-id")
-
-# Remove from the blacklist
-whitelist_skill("my-unwanted-skill-id")
-```
-
-These functions directly modify `mycroft.conf` and take effect on the next skill manager reload.
+The default of each mode is `accept_all`.
 
 ---
-[← skill-launcher](skill-launcher.md) · [Home](index.md)
+[← Prev](skill-launcher.md) · [Home](index.md)

@@ -1,168 +1,56 @@
-# SkillApi: Inter-Skill RPC
+# Skill API
 
-`SkillApi` provides a MessageBus-based remote procedure call (RPC) mechanism. Methods decorated with `@skill_api_method` are exposed on the bus. Any other skill (or application) can call them by fetching a `SkillApi` proxy object.
+<!-- agent-hint
+covers: skill_api_method, SkillApi
+source: ovos_workshop/skills/api.py, ovos_workshop/decorators/__init__.py
+generated: no
+verify: python3 docs/check_examples.py
+see: decorators.md
+-->
 
-**Source:** `ovos_workshop/skills/api.py`
+This page describes how one skill calls a method of another skill over the
+message bus.
 
----
-
-## Overview
-
-The bus message protocol for `SkillApi` has two phases:
-
-1. **Discovery**: the caller sends `<skill_id>.public_api` on the bus. The target skill responds with a dict mapping method names to their bus message type and docstring.
-2. **Call**: the caller sends a `Message` of the method's registered type with `{"args": [...], "kwargs": {...}}`. The target skill responds with `{"result": <return value>}`.
-
----
-
-## `@skill_api_method` Decorator
-
-`skill_api_method` is defined in `ovos_workshop/decorators/__init__.py:77`.
-Tag a skill method as part of the public API. The method must be defined on an `OVOSSkill` subclass.
+## Offer a method
 
 ```python
 from ovos_workshop.decorators import skill_api_method
+from ovos_workshop.skills.ovos import OVOSSkill
 
-class MySkill(OVOSSkill):
 
+class CounterSkill(OVOSSkill):
     @skill_api_method
-    def get_temperature(self, city: str) -> float:
-        """Return the current temperature for the given city."""
-        return self._fetch_temperature(city)
+    def add(self, a, b):
+        """Add two numbers."""
+        return a + b
 ```
 
-The decorator sets `func.api_method = True`. During skill initialization, `OVOSSkill` discovers all methods with this attribute and registers a bus listener for each one at `<skill_id>.<method_name>`.
+The skill offers its API methods on the bus. It answers `<skill_id>.public_api`
+with the list of methods and their docstrings.
 
----
-
-## `SkillApi` Class
-
-`SkillApi` is defined in `ovos_workshop/skills/api.py:20`.
-### Class Attribute: `bus`
-
-`SkillApi.bus` is defined in `ovos_workshop/skills/api.py:27`.
-A class-level reference to the `MessageBusClient`. Must be set before calling `SkillApi.get()`.
-
-### `SkillApi.connect_bus(mycroft_bus)`
-
-`SkillApi.connect_bus` is defined in `ovos_workshop/skills/api.py:29`.
-Register the bus client. Call this once during application startup.
+## Call a method
 
 ```python
 from ovos_workshop.skills.api import SkillApi
 
-SkillApi.connect_bus(bus)
+counter = SkillApi.get("counter.author")
+if counter:
+    total = counter.add(2, 3)
 ```
 
-### `SkillApi.get(skill, api_timeout=3)`
-
-`SkillApi.get` is defined in `ovos_workshop/skills/api.py:65`.
-Fetches the public API for the given skill and returns a proxy object. Returns `None` if the skill is not running or does not expose any API methods.
-
-```python
-@staticmethod
-def get(skill: str, api_timeout: int = 3) -> Optional[object]:
-```
-
-| Parameter | Description |
+<!-- check: signatures ovos_workshop/skills/api.py SkillApi -->
+| Method | Effect |
 |---|---|
-| `skill` | The `skill_id` of the target skill. |
-| `api_timeout` | Seconds to wait for each remote method call (default `3`). |
+| `connect_bus(mycroft_bus)` | Set the bus client of the class |
+| `get(skill, api_timeout=3)` | Return an object with the methods, or `None` |
 
-Raises `RuntimeError` if `SkillApi.bus` has not been set.
+`ovos-core` connects the bus for the skills that it loads. In another process,
+call `SkillApi.connect_bus(bus)` first. `get` raises an error without a bus.
 
-The returned proxy object has one attribute per exposed method. Calling `proxy.method_name(*args, **kwargs)` sends the corresponding bus message and returns the `result` field of the response. Returns `None` on timeout.
-
-### `SkillApi.__init__(method_dict, timeout=3)`
-
-`SkillApi.__init__` is defined in `ovos_workshop/skills/api.py:34`.
-Normally you do not construct `SkillApi` directly. Use `SkillApi.get()` instead. The constructor builds a dynamic method for every entry in `method_dict`.
-
-| Parameter | Description |
-|---|---|
-| `method_dict` | Dict mapping method names to `{"help": <docstring>, "type": <bus message type>}`. |
-| `timeout` | Default timeout in seconds for each remote call. |
+`get` returns `None` when the skill does not answer. A skill without API
+methods does not answer. A method call waits `api_timeout` seconds and returns
+`None` without an answer. Arguments and results travel as message data, so use
+values that JSON can hold.
 
 ---
-
-## Bus Message Protocol
-
-### Discovery
-
-**Request:** `<skill_id>.public_api` (no data)
-
-**Response:** `<skill_id>.public_api` with data:
-```json
-{
-  "get_temperature": {
-    "help": "Return the current temperature for the given city.",
-    "type": "my-weather-skill.get_temperature"
-  }
-}
-```
-
-### Method Call
-
-**Request:** `my-weather-skill.get_temperature` with data:
-```json
-{"args": ["London"], "kwargs": {}}
-```
-
-**Response:** same message type with data:
-```json
-{"result": 18.5}
-```
-
----
-
-## Full Example
-
-### Exposing methods (server skill)
-
-```python
-from ovos_workshop.skills.ovos import OVOSSkill
-from ovos_workshop.decorators import skill_api_method
-
-
-class WeatherSkill(OVOSSkill):
-
-    @skill_api_method
-    def get_temperature(self, city: str) -> float:
-        """Return the current temperature in Celsius for the given city."""
-        # … real implementation …
-        return 18.5
-
-    @skill_api_method
-    def get_forecast(self, city: str, days: int = 3) -> list:
-        """Return a weather forecast list for the given city."""
-        return [{"day": i, "condition": "sunny"} for i in range(days)]
-```
-
-### Calling methods (client skill or app)
-
-```python
-from ovos_workshop.skills.ovos import OVOSSkill
-from ovos_workshop.skills.api import SkillApi
-
-
-class MyClientSkill(OVOSSkill):
-
-    def initialize(self):
-        SkillApi.connect_bus(self.bus)
-
-    def handle_ask_weather(self, message):
-        weather_api = SkillApi.get("my-weather-skill.author")
-        if weather_api is None:
-            self.speak("Weather skill is not available.")
-            return
-
-        temp = weather_api.get_temperature("London")
-        if temp is None:
-            self.speak("No response from weather skill.")
-            return
-
-        self.speak(f"It is {temp} degrees in London.")
-```
-
----
-[← skill-interaction](skill-interaction.md) · [Home](index.md) · [filesystem →](filesystem.md)
+[← Prev](auto-translatable.md) · [Home](index.md) · [Next →](app.md)

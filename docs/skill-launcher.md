@@ -1,126 +1,61 @@
-# Skill Launcher
+# Skill launcher
 
-**Module:** `ovos_workshop.skill_launcher`
+<!-- agent-hint
+covers: ovos-skill-launcher, SkillContainer, SkillLoader, PluginSkillLoader
+source: ovos_workshop/skill_launcher.py, pyproject.toml
+generated: no
+verify: python3 docs/check_examples.py
+see: ovos-skill.md
+-->
 
-The skill launcher handles loading skill classes from plugins or files, connecting them to the bus, and managing their lifecycle.
+This page describes how to run one skill in its own process.
 
-## Skill Base Classes Registry
+## The command
 
-```python
-from ovos_workshop.skill_launcher import SKILL_BASE_CLASSES
-
-# [OVOSSkill, OVOSCommonPlaybackSkill, ActiveSkill,
-#  FallbackSkill, UniversalSkill, UniversalFallback, OVOSGameSkill,
-#  ConversationalGameSkill]
-```
-
-This list is used to detect which class in a loaded module is the skill class.
-
-## PluginSkillLoader
-
-Used by `SkillManager` to load plugin-based skills (installed via pip, discovered via entry points).
-
-```python
-from ovos_workshop.skill_launcher import PluginSkillLoader
-
-loader = PluginSkillLoader(bus, skill_id)
-loader.skill_class = MySkillClass    # or set via entry point discovery
-loader.load(MySkillClass)            # instantiates and calls _startup
-```
-
-Key attributes:
-- `loader.instance`: the live skill instance (or `None` if not loaded)
-- `loader.loaded`: `True` if the skill is currently loaded
-- `loader.active`: `True` if the skill is active (not deactivated)
-- `loader.skill_id`: unique skill identifier
-- `loader.runtime_requirements`: `RuntimeRequirements` from the skill class
-
-Key methods:
-- `loader.load(skill_class)`: load and start the skill
-- `loader.reload()`: unload and reload the skill
-- `loader.activate()`: re-enable a deactivated skill
-- `loader.deactivate()`: deactivate (unload) a skill
-
-## Loading from a File (legacy)
-
-Skills that are directories with an `__init__.py` can be loaded with `load_skill_module`:
-
-```python
-from ovos_workshop.skill_launcher import load_skill_module
-
-module = load_skill_module("/path/to/skill/__init__.py", "my-skill-id")
-```
-
-## Standalone Skill Launcher
-
-Skills can be run as standalone processes without `ovos-core`:
+<!-- check: scripts -->
+| Command | Effect |
+|---|---|
+| `ovos-skill-launcher` | Run one skill against a message bus |
 
 ```bash
-ovos-skill-launcher my_skill_package_name
+ovos-skill-launcher my-skill.author
+ovos-skill-launcher my-skill.author /path/to/my_skill
 ```
 
-The `ovos-skill-launcher` console script connects to the bus and loads a single skill by entry point or module path. This is the recommended approach for running skills in Docker containers.
+The first argument is the skill id. The second is a skill folder with an
+`__init__.py` file. Without the second argument, the launcher looks for a
+folder with the name of the skill id in the skill directories. Then it looks
+for an installed skill plugin with that id. You can give the id in the
+`SKILL_ID` environment variable.
 
-Programmatic equivalent:
+The launcher connects to the message bus and waits until `ovos-core` is ready.
+It reloads the skill when `ovos-core` reports ready again. It runs until you
+stop it. It sets the log level to `DEBUG`.
 
-```python
-from ovos_bus_client import MessageBusClient
-from ovos_workshop.skill_launcher import PluginSkillLoader
-from ovos_utils import wait_for_exit_signal
+Run a skill in one place only. Do not also let `ovos-core` load it.
 
-bus = MessageBusClient()
-bus.run_in_thread()
-bus.connected_event.wait()
+## Loaders in your code
 
-loader = PluginSkillLoader(bus, "my-skill-id")
-loader.load(MySkillClass)
+<!-- check: signatures ovos_workshop/skill_launcher.py SkillContainer -->
+| Method of `SkillContainer` | Effect |
+|---|---|
+| `__init__(skill_id, skill_directory=None, bus=None)` | Choose the skill |
+| `run()` | Connect, load and wait for an exit signal |
 
-wait_for_exit_signal()
-loader.deactivate()
-```
+<!-- check: signatures ovos_workshop/skill_launcher.py SkillLoader -->
+| Method of `SkillLoader` | Effect |
+|---|---|
+| `__init__(bus, skill_directory=None, skill_id=None)` | Load from a folder |
+| `load(_=None)` | Load the skill |
+| `reload()` | Unload and load again |
+| `unload()` | Shut the skill down |
+| `activate()` | Allow reloads and load |
+| `deactivate()` | Unload and block reloads |
 
-## Hot Reload
-
-If `skill.reload_skill` is `True` (the default), the skill can be reloaded when its source files change. Set `self.reload_skill = False` in `__init__` to disable this.
-
-## File Watching for Settings
-
-Each `PluginSkillLoader` watches the skill's `settings.json` for external changes. When a change is detected, `ovos.skills.settings_changed` is emitted with the `skill_id`.
-
-## Testing Skills with ovoscope
-
-`PluginSkillLoader` is how both `ovos-core` (production) and `ovoscope` (testing) load skills.
-ovoscope wraps `SkillManager` in a lightweight `MiniCroft` that uses `FakeBus` instead of a real
-WebSocket bus: skills are loaded identically, so tests exercise the exact same loader path.
-
-```python
-from ovoscope import End2EndTest, get_minicroft
-from ovos_bus_client.message import Message
-from ovos_bus_client.session import Session
-
-SKILL_ID = "my-skill.author"
-
-minicroft = get_minicroft([SKILL_ID])    # loads skill via PluginSkillLoader, waits for READY
-
-session = Session("test-1")
-message = Message(
-    "recognizer_loop:utterance",
-    {"utterances": ["trigger phrase"], "lang": "en-US"},
-    {"session": session.serialize(), "source": "A", "destination": "B"},
-)
-
-test = End2EndTest(
-    minicroft=minicroft,
-    skill_ids=[SKILL_ID],
-    source_message=message,
-    expected_messages=[...],
-)
-test.execute(timeout=10)
-minicroft.stop()
-```
-
-For a full tutorial including 8 test patterns and CI integration, see
-[ovoscope/docs/usage-guide.md](../../ovoscope/docs/usage-guide.md).
+`SkillLoader` watches the skill folder and reloads the skill after a file
+changes. `PluginSkillLoader(bus, skill_id).load(skill_class)` loads an installed
+skill class and watches no files. Neither loads a skill that is in
+`skills.blacklisted_skills`.
 
 ---
-[← intent-layers](intent-layers.md) · [Home](index.md) · [permissions →](permissions.md)
+[← Prev](app.md) · [Home](index.md) · [Next →](permissions.md)

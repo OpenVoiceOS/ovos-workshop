@@ -1,234 +1,108 @@
-# Resource Files
+# Resource files
 
-Skills load localized resources from a structured directory layout. Resources are loaded automatically at startup for every language in `native_langs` (`core_lang` + `secondary_langs`).
+<!-- agent-hint
+covers: resource file types, lookup order, user overrides, package locale files, languages
+source: ovos_workshop/resource_files.py, ovos_workshop/locale
+generated: no
+verify: python3 docs/check_examples.py
+see: skill-interaction.md
+-->
 
-## Directory Layout
+This page describes the locale files of a skill and the files that the package
+ships.
 
-The recommended layout uses a single `locale/` directory:
+## Layout
 
-```
-my-skill/
-├── locale/
-│   ├── en-US/
-│   │   ├── my.dialog        # spoken responses
-│   │   ├── my.intent        # padatious intent examples
-│   │   ├── my.voc           # adapt vocabulary keywords
-│   │   ├── my.entity        # adapt entity examples
-│   │   ├── my.rx            # regex patterns for adapt
-│   │   └── skill.json       # skill metadata (examples for homescreen)
-│   └── es-ES/
-│       ├── my.dialog
-│       └── my.intent
-└── gui/
-    └── my_page.qml
-```
+Put the files of one language in `locale/<lang>/` in the skill folder. You can
+use subfolders. The library also reads the older layout with `dialog`, `vocab`,
+`regex` and `gui` folders.
 
-Legacy skills may use separate `dialog/`, `vocab/`, `regex/` subdirectories: these are still supported.
+<!-- check: restypes -->
+| Extension | Contents |
+|---|---|
+| `.dialog` | Sentences that the skill speaks |
+| `.intent` | Sample sentences of an intent |
+| `.entity` | Values of a slot |
+| `.voc` | Vocabulary words |
+| `.rx` | Regular expressions |
+| `.list` | A list of items |
+| `.value` | Name and value pairs, separated by a comma |
+| `.template` | Text template lines |
+| `.word` | A single word |
+| `.blacklist` | Phrases that block the intent or slot of the same name |
+| `.required` | Words of which the intent of the same name needs one |
+| `.json` | JSON data, such as `skill.json` |
+| `.qml` | GUI page |
 
-## Resource Types
+The loaders skip empty lines and lines that start with `#`. In a dialog,
+`{{name}}` and `{name}` are slots that `data` fills. A `.voc` line can hold
+alternatives such as `(a|b)` and optional words such as `[x]`.
 
-| Extension | Type | Description |
+## Lookup order
+
+The language folder is the nearest match for the session language. An exact
+folder name wins. Without one, a folder of a close variant of the language is
+used.
+
+The library searches a file in this order:
+
+1. The user folder `~/.local/share/mycroft/resources/<skill_id>/`, in
+   `locale/<lang>/`, in the resource subfolder, or in `<lang>/`.
+2. The skill folder.
+3. The `locale` folder of the package.
+
+A user `.dialog` file replaces the skill file of the same name.
+
+## Package files
+
+The package ships these files:
+
+- `cancel.voc`, which `get_response` reads.
+- `word_connectors.json`, the words for "and" and "or" in spoken lists.
+- `euphony.json` for some languages, the sound rules of those words.
+- The `skill_error` dialog, which the skill speaks when a handler fails.
+- The `cant_save_game`, `cant_load_game`, `game_pause`, `game_unpause` and
+  `no_media_available` dialogs.
+
+`speak_dialog` reads dialogs from the skill folder and the user folder only. It
+does not read the package dialogs. A game skill or a playback skill must ship
+its own copy of the game and media dialogs. Without a copy, it speaks the name
+of the dialog.
+
+## Languages
+
+The first rows are the leader languages of OpenVoiceOS. A `.dialog` file in the
+package can be a machine translation that no native speaker checked. Such a file
+starts with a comment line that says so. The `.json` files cannot hold that
+comment, so they do not show if a native speaker checked them.
+
+<!-- check: languages -->
+| Language | Package folder | `cancel.voc` |
 |---|---|---|
-| `.dialog` | Dialog | Mustache-templated spoken responses (one per line, random selection) |
-| `.intent` | Intent | Padatious training examples |
-| `.voc` | Vocabulary | Adapt keyword definitions (one keyword per line, first is canonical) |
-| `.entity` | Entity | Adapt entity examples |
-| `.blacklist` | Blacklist | Phrases that suppress the `.intent` of the same base name |
-| `.required` | Required keywords | Keywords of which one must occur for the `.intent` of the same base name to match |
-| `.rx` | Regex | Adapt regex patterns |
-| `.list` | List | A flat list resource |
-| `.word` | Word | A single word |
-| `skill.json` | Metadata | `{"examples": ["...", "..."]}` for homescreen example utterances |
+| `pt-PT` | `pt-PT` | no |
+| `pt-BR` | `pt-BR` | no |
+| `es-CO` | none, the lookup takes `es-ES` | no |
+| `fr-FR` | `fr-FR` | yes |
+| `it-IT` | `it-IT` | no |
+| `de-DE` | `de-DE` | no |
+| `nl-NL` | `nl-NL` | yes |
+| `da-DK` | `da-DK` | yes |
+| `kab` | `kab` | yes |
+| `hi-IN` | `hi-IN` | no |
+| `bn-IN` | none | no |
+| `mwr` | none | no |
 
-## Dialog Files
+The other folders with `cancel.voc` are
+<!-- check: othercancel -->`en-US` and `gl-ES`.
 
-Each line in a `.dialog` file is a possible response. One line is chosen randomly when `speak_dialog` is called:
+The other folders without `cancel.voc` are:
 
-```
-# my.dialog
-Hello there!
-Hi! How are you?
-Greetings, {name}!
-```
-
-Mustache template variables are filled from the `data` dict:
-
-```python
-self.speak_dialog("my", data={"name": "Alice"})
-```
-
-## Vocab Files (Adapt)
-
-Each line is a keyword variation. The first word on each line is the canonical form:
-
-```
-# hello.voc
-hello
-hi
-hey there
-good morning
-```
-
-Loaded automatically as `HelloKeyword` (file name without extension, CamelCase from `alphanumeric_skill_id`).
-
-A line that does not parse as a template, such as an unbalanced `(a|b` or a
-bare `a|b` outside a group (OVOS-INTENT-1 §3.6), is skipped with a warning
-that names the file, the skill and the language. The file's other lines still
-load. This holds wherever the vocabulary is read: as a keyword list, and when
-`.intent` and `.blacklist` files resolve inline `<name>` references from every
-`.voc` in the locale (§3.7).
-
-## Intent Files (Padatious)
-
-One example utterance per line. Supports entity slots `{entity}` and alternation `(a | b)`:
-
-```
-# my.intent
-what is the weather in {location}
-(show | tell me) the weather
-```
-
-## Typed Slots
-
-A slot may declare a type: `{number:amount}` names the slot `amount` and asks
-the engine for a number. The registered types are `number`, `duration`, `date`
-and `color`. The prefix is not part of the slot name — the samples that reach
-the engine carry the bare `{amount}`, an unregistered type degrades to an
-untyped slot with a warning, and the declared types travel separately in the
-registration's `slot_types` map (OVOS-INTENT-4 §6.1). An engine MAY use them to
-constrain where the slot matches (OVOS-INTENT-1 §5.6).
-
-Requiring a slot and requiring its type are different things. To require the
-slot, list it in `required_slots` on the intent: the engine enforces it, and
-the orchestrator backstop rejects a Match whose slot map lacks it
-(OVOS-PIPELINE-1 §6.2). The type carries no such guarantee. Neither backstop
-consults `data.typed_slots`, and a slot value is never coerced
-(OVOS-INTENT-1 §5.3), so `{number:amount}` guarantees a value, not a number:
-the engine may bind text no number parser recognized.
-
-That makes the type check the skill's own. `typed_slot()` returns the
-normalized value for a slot, and `None` when no typed entry covers what the
-engine bound — the handler re-prompts or refuses:
-
-```python
-@intent_handler("set.timer.intent")
-def handle_set_timer(self, message):
-    minutes = self.typed_slot(message, "amount")
-    if minutes is None:
-        self.speak_dialog("how.many.minutes")
-        return
-    self.start_timer(minutes)
-```
-
-A handler that parses the whole utterance and declares no slot reads the
-entries directly instead: `typed_slots(message, "date")` returns every date
-the engine found, in span order. The `typed_slots` map carries only types
-with at least one entry, so an empty list means no date is available,
-whatever the cause.
-
-## Required Keywords
-
-A `.required` file anchors an intent to words the utterance must contain
-(OVOS-INTENT-2 §4.5). It pairs by base name with one `.intent` and uses the
-slot-free format of a `.blacklist`: expansion `(a|b)` / `[x]` and inline
-`<name>` vocabulary references, no `{slot}`. The skill expands every line and
-sends the union as `required_keywords` on the intent's registration
-(OVOS-INTENT-4 §6.1). An engine rejects the intent for an utterance in which no
-keyword occurs as a contiguous run of whole words (OVOS-INTENT-3 §5.6).
-
-Use it when an engine that scores by meaning would match the same question
-about something else. An intent about one named person lists that person's
-name forms, so the same question about another person does not match:
-
-```
-# confucius_lifespan.required
-confucius
-(kong fuzi|kongzi)
-```
-
-Each locale lists its own name forms. A locale without the file has no
-keyword requirement.
-
-## Entity Files (Padatious)
-
-One example value per line. An `.entity` file fills a `{slot}` named by a `.intent` template:
-
-```
-# game.entity
-chess
-poker
-solitaire
-```
-
-Every `.entity` file shipped under a skill's locale resources is registered
-automatically the first time that language's resources are loaded - there is
-no need to call `register_entity_file()` explicitly, and every file is
-registered regardless of whether a `.intent` in the skill actually names a
-matching slot. This can be turned off in `mycroft.conf`:
-
-```json
-{"skills": {"auto_register_entity_files": false}}
-```
-
-**Padatious version hazard:** on `ovos-padatious` >= 2.0.3a1, a registered
-entity is a *hint* - the matcher still accepts values outside the registered
-sample set, just with a slightly different confidence score. On older
-matchers (<= 2.0.2a1), registering an entity closes the vocabulary for that
-slot - values not in the sample set stop matching entirely. If a deployment
-is pinned to an older `ovos-padatious`, either upgrade it alongside this
-package or set `auto_register_entity_files` to `false` above to avoid
-narrowing slots that previously matched anything.
-
-## Language Fallback
-
-When a resource is not found for the exact `lang`, the skill falls back to dialects of the same language. For example, if `en-AU` is requested but only `en-US` resources exist, `en-US` is used.
-
-## Loading Resources Manually
-
-```python
-# Get SkillResources for current lang
-resources = self.resources                         # current self.lang
-resources = self.load_lang(self.res_dir, "es-ES")  # specific lang
-
-# Find a specific file
-path = self.find_resource("my.dialog", "dialog")
-path = self.find_resource("hello.mp3", "snd")
-```
-
-## SkillResources API
-
-`SkillResources` is returned by `self.resources` and `self.load_lang()`:
-
-```python
-# Render a dialog (returns a string, does not speak)
-text = self.resources.render_dialog("my.dialog", data={"key": "value"})
-
-# Check if a vocab word matches
-matches = self.voc_match("hello there", "hello")  # True
-
-# Load a vocab file into a list
-words = self.resources.load_vocabulary_file("my.voc")
-
-# Load a dialog renderer
-renderer = self.dialog_renderer
-```
-
-## `skill.json` Metadata
-
-Optional file for homescreen integration. Placed at `locale/<lang>/skill.json`:
-
-```json
-{
-  "name": "My Skill",
-  "description": "Does something useful",
-  "examples": [
-    "what is the weather",
-    "tell me the weather in Paris"
-  ]
-}
-```
-
-These examples are emitted to the homescreen as `homescreen.register.examples` on skill startup.
+<!-- check: otherlocales -->
+`an-ES`, `ar-SA`, `ast-ES`, `az-AZ`, `bg-BG`, `ca-ES`, `cs-CZ`, `el-GR`,
+`es-ES`, `et-EE`, `eu-ES`, `fa-IR`, `fi-FI`, `he-IL`, `hr-HR`, `hu-HU`,
+`id-ID`, `ja-JP`, `ko-KR`, `lt-LT`, `lv-LV`, `ms-MY`, `nb-NO`, `oc-FR`,
+`pl-PL`, `ro-RO`, `ru-RU`, `sk-SK`, `sl-SI`, `sv-SE`, `sw-KE`, `th-TH`,
+`tr-TR`, `uk-UA`, `vi-VN`, `zh-CN`
 
 ---
-[← filesystem](filesystem.md) · [Home](index.md) · [settings →](settings.md)
+[← Prev](skill-interaction.md) · [Home](index.md) · [Next →](settings.md)

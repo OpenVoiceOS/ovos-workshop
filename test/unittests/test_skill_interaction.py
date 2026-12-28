@@ -236,7 +236,7 @@ class TestAskSelection(unittest.TestCase):
     def test_numeric_menu_speaks_digits_without_a_numtag_lexicon(self):
         """A language that numtag cannot spell gets digits, not an exception."""
         skill = self._make_selection_skill("beta")
-        skill.lang = "lv-lv"
+        skill.lang = "mk-mk"
         with patch("ovos_workshop.skills.ovos.spell",
                    side_effect=UnsupportedLanguageError("no lexicon")):
             result = skill.ask_selection(["alpha", "beta"], numeric=True)
