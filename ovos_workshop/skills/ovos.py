@@ -1939,7 +1939,7 @@ class OVOSSkill:
         lines = self.resources.load_dialog_file('skill_error', data=msg_data)
         speech = lines[0] if lines else 'skill_error'
         if speak_errors:
-            self.speak(speech)
+            self.speak(speech, meta={'dialog': 'skill_error', 'data': msg_data})
         self.log.exception(error)
         if handler_info:
             # internal workshop->core done-signal (see _on_event_start); NOT a

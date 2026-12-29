@@ -453,13 +453,14 @@ class TestOVOSSkill(unittest.TestCase):
     def _capture(self, fn, *args, **kwargs):
         """Run an _on_event_* callback against a private FakeBus and return the
         list of (type, data, context) tuples it emitted on the topics of
-        interest (the handler trio + ovos.utterance.handled)."""
+        interest (the handler trio, speech and ovos.utterance.handled)."""
         from ovos_spec_tools import SpecMessage
         skill = OVOSSkill(bus=FakeBus(), skill_id=self.skill_id)
         captured = []
         topics = ["mycroft.skill.handler.start",
                   "mycroft.skill.handler.complete",
                   "mycroft.skill.handler.error",
+                  SpecMessage.SPEAK.value,
                   SpecMessage.UTTERANCE_HANDLED.value]
         for t in topics:
             skill.bus.on(t, lambda m: captured.append(
@@ -540,6 +541,22 @@ class TestOVOSSkill(unittest.TestCase):
                                 "exception": repr(err)})
         self.assertEqual(context["skill_id"], self.skill_id)
         self.assertEqual(context["session"]["session_id"], "sess1")
+
+    def test_on_event_error_names_the_dialog_it_speaks(self):
+        """The spoken error carries meta.dialog and meta.data, like speak_dialog."""
+        from ovos_bus_client.message import Message
+        from ovos_spec_tools import SpecMessage
+        msg = Message("trigger", {}, {"session": {"session_id": "sess1"}})
+        captured = self._capture(OVOSSkill._on_event_error, "boom", msg,
+                                 "mycroft.skill.handler", {}, True)
+        spoken = [data for mtype, data, _ in captured
+                  if mtype == SpecMessage.SPEAK.value]
+        self.assertEqual(len(spoken), 1)
+        meta = spoken[0]["meta"]
+        self.assertEqual(meta["dialog"], "skill_error")
+        self.assertEqual(meta["skill"], self.skill_id)
+        # the data the sentence was rendered with
+        self.assertIn(meta["data"]["skill"], spoken[0]["utterance"])
 
     def test_add_event(self):
         # TODO
