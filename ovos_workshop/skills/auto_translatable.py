@@ -302,7 +302,8 @@ class UniversalSkill(OVOSSkill):
                 "internal_lang": self.internal_language,
                 "target_lang": out_lang
             }
-            utterance = self.translate_utterance(utterance, sauce_lang, out_lang)
+            utterance = self.translate_utterance(utterance, target_lang=out_lang,
+                                                 sauce_lang=sauce_lang)
             meta["translation_data"]["translated"] = utterance
             kwargs["meta"] = meta
         super().speak(utterance, *args, **kwargs)
