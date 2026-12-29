@@ -555,8 +555,8 @@ class TestOVOSSkill(unittest.TestCase):
         meta = spoken[0]["meta"]
         self.assertEqual(meta["dialog"], "skill_error")
         self.assertEqual(meta["skill"], self.skill_id)
-        # the data the sentence was rendered with
-        self.assertIn(meta["data"]["skill"], spoken[0]["utterance"])
+        # the data the sentence is rendered with, whatever the language
+        self.assertEqual(meta["data"], {"skill": "OVOS Skill"})
 
     def test_add_event(self):
         # TODO
