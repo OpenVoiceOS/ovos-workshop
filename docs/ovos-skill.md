@@ -98,7 +98,9 @@ class TimerSkill(OVOSSkill):
 
 `add_event` connects a handler to a bus message type. `remove_event(name)`
 removes it. When a handler raises an error, the skill speaks the `skill_error`
-dialog. Set `speak_errors=False` to prevent that.
+dialog. Set `speak_errors=False` to prevent that. The message carries the name
+in `meta.dialog`, so a client can tell the failure from an answer in any
+language.
 
 <!-- check: signatures ovos_workshop/skills/ovos.py OVOSSkill -->
 | Method |
