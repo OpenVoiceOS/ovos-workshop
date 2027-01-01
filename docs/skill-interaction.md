@@ -70,7 +70,9 @@ class OrderSkill(OVOSSkill):
 ```
 
 `ask_yesno` reads the answer with a yes and no plugin. `ask_selection` speaks
-the options first. With `numeric=True`, it says each option with a number. It
+the options first. With `numeric=True`, it says each option with a number. The
+number is a word in the language of the skill, or a digit when
+[numtag](https://github.com/TigreGotico/numtag) cannot write that language. It
 then matches the answer with an option matcher plugin and passes `min_conf` to
 that plugin. The [settings](settings.md) or the configuration select the two
 plugins. When `options` has one item, the method returns it without a

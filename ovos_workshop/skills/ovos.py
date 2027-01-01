@@ -61,7 +61,7 @@ from ovos_config.config import Configuration
 from ovos_config.locale import get_config_tz
 from ovos_config.locations import get_xdg_cache_save_path
 from ovos_config.locations import get_xdg_config_save_path
-from ovos_number_parser import pronounce_number
+from numtag import UnsupportedLanguageError, spell
 from ovos_option_matcher_fuzzy import FuzzyOptionMatcherPlugin
 from ovos_plugin_manager.agents import load_yesno_plugin, load_option_matcher_plugin
 from ovos_plugin_manager.language import OVOSLangTranslationFactory, OVOSLangDetectionFactory
@@ -2474,7 +2474,10 @@ class OVOSSkill:
 
         if numeric:
             for idx, opt in enumerate(options):
-                number = pronounce_number(idx + 1, self.lang)
+                try:
+                    number = spell(str(idx + 1), self.lang, first=True)[0].text
+                except UnsupportedLanguageError:
+                    number = str(idx + 1)  # the TTS engine reads the digits
                 self.speak(f"{number}, {opt}", wait=True)
         else:
             opt_str = join_word_list(options, "or", sep=",", lang=self.lang) + "?"
