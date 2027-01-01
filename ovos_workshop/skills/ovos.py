@@ -1259,7 +1259,9 @@ class OVOSSkill:
         if path != self._settings.path:
             LOG.debug(f"Ignoring non-settings change")
             return
-        if self._settings:
+        # do not test the settings themselves: they are empty after the file
+        # was emptied, and the next change still has to be read
+        if os.path.isfile(path):
             with self._settings_lock:
                 self._settings.reload()
         if self.settings_change_callback:
