@@ -53,25 +53,21 @@ class CityNames(UniversalSkill):
 
 ## UniversalFallback
 
-`UniversalFallback` adds the same translation to a fallback skill. It passes
-the skill and the message to the handler. A method of the skill as handler
-thus gets one argument too many, and the call fails
-([issue #851](https://github.com/OpenVoiceOS/ovos-workshop/issues/851)).
-Register a function that takes `(skill, message)`. You must implement
-`can_answer`.
+`UniversalFallback` adds the same translation to a fallback skill. A bound
+method receives the translated message. You can also register a function
+that takes `(skill, message)`. You must implement `can_answer`.
 
 ```python
 from ovos_workshop.skills.auto_translatable import UniversalFallback
 
 
-def answer(skill, message):
-    skill.log.info(message.data["utterances"])
-    return False
-
-
 class LogFallback(UniversalFallback):
     def initialize(self):
-        self.register_fallback(answer, 95)
+        self.register_fallback(self.answer, 95)
+
+    def answer(self, message):
+        self.log.info(message.data["utterances"])
+        return False
 
     def can_answer(self, message):
         return True

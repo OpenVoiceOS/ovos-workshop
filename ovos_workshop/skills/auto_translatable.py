@@ -1,3 +1,5 @@
+from inspect import ismethod
+
 from ovos_config import Configuration
 
 from ovos_bus_client import Message
@@ -347,6 +349,8 @@ class UniversalFallback(UniversalSkill, FallbackSkill):
             # auto_Translate input
             message = self.translate_message(message)
             LOG.info(get_handler_name(handler))
+            if ismethod(handler):
+                return handler(message)
             return handler(self, message)
 
         return universal_fallback_handler
