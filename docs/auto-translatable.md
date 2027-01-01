@@ -20,6 +20,7 @@ translation plugin for the other languages. The `translator` and
 | `__init__(internal_language=None, translate_tags=True, autodetect=False, translate_keys=None, *args, **kwargs)` |
 | `translate_utterance(text, target_lang, sauce_lang=None)` |
 | `translate_message(message)` |
+| `speak(utterance, *args, **kwargs)` |
 | `detect_language(utterance)` |
 | `create_universal_handler(handler)` |
 
@@ -36,6 +37,12 @@ It translates the message keys `utterance` and `utterances`. With
 `translate_keys` replaces the list of keys. With `autodetect=True`, the class
 detects the source language of each text. Common query phrases are not
 translated.
+
+Pass a reply in `internal_language` to `speak`. If the session uses another
+language, the skill translates the reply into that language. With
+`autodetect=True`, the detected language is the source of the translation.
+When the skill translates a reply, the `speak` message carries the original
+and translated text in `meta["translation_data"]`.
 
 ```python
 from ovos_workshop.decorators import intent_handler
@@ -79,10 +86,6 @@ class LogFallback(UniversalFallback):
 
 ## Limits
 
-- `speak` passes the two languages to the translator in the wrong order. It
-  asks for a translation into `internal_language`, not into the language of the
-  session. Do not rely on this class for translated speech
-  ([issue #850](https://github.com/OpenVoiceOS/ovos-workshop/issues/850)).
 - The resource files load in the language of the session, not in
   `internal_language`. Ship the files for each language that the skill serves.
 - `translate_utterance` compares the base code of the source with the full

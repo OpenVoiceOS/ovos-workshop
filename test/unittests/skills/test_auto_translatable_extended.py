@@ -15,6 +15,7 @@
 import unittest
 from unittest.mock import MagicMock, patch
 
+from ovos_bus_client import Message
 from ovos_utils.fakebus import FakeBus
 
 
@@ -75,6 +76,57 @@ class TestUniversalSkillExtended(unittest.TestCase):
         result = skill.detect_language("hello world")
         # Should return the language prefix (e.g., "en")
         self.assertIsInstance(result, str)
+
+
+class TestUniversalSpeech(unittest.TestCase):
+    def setUp(self):
+        from ovos_workshop.skills.auto_translatable import UniversalSkill
+        self.skill = UniversalSkill(internal_language="en-US", bus=FakeBus(),
+                                    skill_id="test.universal.speech")
+        self.addCleanup(self.skill.default_shutdown)
+        self.skill.translator = MagicMock()
+        self.skill.translator.translate.return_value = "Olá"
+        self.spoken = []
+        self.skill.bus.on("speak", self.spoken.append)
+
+    def _speak_in(self, lang, text="Hello"):
+        from ovos_bus_client.session import Session
+        session = Session(self.id(), lang=lang)
+
+        # The skill reads the session from the handler's message argument.
+        def handle(message):
+            self.skill.speak(text, expect_response=True, meta={"dialog": "greeting"})
+
+        handle(Message("test.intent", {}, {"session": session.serialize()}))
+        self.assertEqual(len(self.spoken), 1)
+        return self.spoken[0]
+
+    def test_speak_translates_into_the_session_language(self):
+        spoken = self._speak_in("pt-PT")
+        self.skill.translator.translate.assert_called_once_with(
+            "Hello", source="en-US", target="pt-PT")
+        self.assertEqual(spoken.data["utterance"], "Olá")
+        self.assertEqual(spoken.data["lang"], "pt-PT")
+        self.assertTrue(spoken.data["expect_response"])
+        self.assertEqual(spoken.data["meta"]["dialog"], "greeting")
+        self.assertEqual(spoken.data["meta"]["translation_data"], {
+            "original": "Hello", "translated": "Olá",
+            "internal_lang": "en-US", "target_lang": "pt-PT"
+        })
+
+    def test_autodetection_changes_only_the_source_language(self):
+        self.skill.autodetect = True
+        self.skill.lang_detector = MagicMock()
+        self.skill.lang_detector.detect.return_value = "es"
+        self._speak_in("pt-PT", "Hola")
+        self.skill.translator.translate.assert_called_once_with(
+            "Hola", source="es", target="pt-PT")
+
+    def test_speak_skips_translation_for_the_same_language(self):
+        spoken = self._speak_in("en-US")
+        self.skill.translator.translate.assert_not_called()
+        self.assertEqual(spoken.data["utterance"], "Hello")
+        self.assertNotIn("translation_data", spoken.data["meta"])
 
 
 class TestUniversalFallbackExtended(unittest.TestCase):
